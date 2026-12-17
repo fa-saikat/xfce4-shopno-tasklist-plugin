@@ -1,0 +1,6 @@
+option(
+  'preview',
+  type: 'boolean',
+  value: false,
+  description: 'Build shopno-tasklist-preview, which shows the window buttons outside the panel for development',
+)
