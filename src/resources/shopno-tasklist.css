@@ -1,0 +1,39 @@
+/* Colors come from the GTK theme only: no hard-coded colors here. */
+
+.shopno-tasks-button {
+  padding: 0 4px;
+}
+
+.shopno-tasks-button.icon-only {
+  padding: 0;
+}
+
+/* The active window: a bar on the side of the button that faces the
+ * screen edge the panel sits on */
+.shopno-tasks.edge-bottom .shopno-tasks-button:checked {
+  box-shadow: inset 0 -2px @theme_selected_bg_color;
+}
+
+.shopno-tasks.edge-top .shopno-tasks-button:checked {
+  box-shadow: inset 0 2px @theme_selected_bg_color;
+}
+
+.shopno-tasks.edge-left .shopno-tasks-button:checked {
+  box-shadow: inset 2px 0 @theme_selected_bg_color;
+}
+
+.shopno-tasks.edge-right .shopno-tasks-button:checked {
+  box-shadow: inset -2px 0 @theme_selected_bg_color;
+}
+
+/* Minimized windows step back */
+.shopno-tasks-button.minimized image,
+.shopno-tasks-button.minimized label {
+  opacity: 0.6;
+}
+
+/* A window that asks for attention */
+.shopno-tasks-button.urgent {
+  background-image: linear-gradient(alpha(@theme_selected_bg_color, 0.35),
+                                    alpha(@theme_selected_bg_color, 0.35));
+}

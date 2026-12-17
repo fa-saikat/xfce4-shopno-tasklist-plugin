@@ -1,0 +1,8 @@
+[Xfce Panel]
+Type=X-XFCE-PanelPlugin
+Name=Shopno Tasks
+Comment=A modern window buttons plugin for Xfce, with live previews
+Icon=shopno-tasklist
+X-XFCE-Module=shopno-tasklist
+X-XFCE-Internal=true
+X-XFCE-API=2.0

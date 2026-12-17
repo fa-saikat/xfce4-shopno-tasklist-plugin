@@ -1,0 +1,46 @@
+name: Feature request
+description: Suggest a new feature or an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Shopno Tasks keeps the classic window buttons model: a button for each running
+        window. It is not a dock or a launcher. Ideas that make working with windows
+        easier are welcome when they keep it light and simple.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you start
+      options:
+        - label: I searched the [existing issues](https://github.com/fa-saikat/xfce4-shopno-tasklist-plugin/issues?q=is%3Aissue) and this has not been requested.
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe what you are trying to do, not only the solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should it work? Mockups and screenshots are welcome.
+    validations:
+      required: true
+
+  - type: input
+    id: prior-art
+    attributes:
+      label: Seen elsewhere?
+      description: Another desktop or taskbar that does this, if any.
+      placeholder: KDE Plasma's task manager
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have considered
