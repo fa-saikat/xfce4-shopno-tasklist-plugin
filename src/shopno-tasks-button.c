@@ -148,24 +148,36 @@ shopno_tasks_button_activate_window (ShopnoTasksButton *self,
 
 
 
-static void
-shopno_tasks_button_popup_menu (ShopnoTasksButton *self,
-                                GdkEvent          *event)
+void
+shopno_tasks_popup_menu (GtkWidget *anchor,
+                         GtkWidget *menu,
+                         GdkEvent  *event)
 {
-  GtkWidget *menu;
   GtkWidget *plugin;
-
-  menu = xfw_window_action_menu_new (self->window);
-  gtk_menu_attach_to_widget (GTK_MENU (menu), GTK_WIDGET (self), NULL);
-  g_signal_connect (menu, "selection-done", G_CALLBACK (gtk_widget_destroy), NULL);
 
   /* The panel places the menu and keeps an autohiding panel up meanwhile;
    * the preview tool has no panel */
-  plugin = gtk_widget_get_ancestor (GTK_WIDGET (self), XFCE_TYPE_PANEL_PLUGIN);
+  plugin = gtk_widget_get_ancestor (anchor, XFCE_TYPE_PANEL_PLUGIN);
   if (plugin != NULL)
-    xfce_panel_plugin_popup_menu (XFCE_PANEL_PLUGIN (plugin), GTK_MENU (menu), GTK_WIDGET (self), event);
+    xfce_panel_plugin_popup_menu (XFCE_PANEL_PLUGIN (plugin), GTK_MENU (menu), anchor, event);
   else
-    gtk_menu_popup_at_pointer (GTK_MENU (menu), event);
+    gtk_menu_popup_at_widget (GTK_MENU (menu), anchor, GDK_GRAVITY_NORTH_WEST, GDK_GRAVITY_SOUTH_WEST, event);
+}
+
+
+
+void
+shopno_tasks_popup_window_menu (GtkWidget *anchor,
+                                XfwWindow *window,
+                                GdkEvent  *event)
+{
+  GtkWidget *menu;
+
+  menu = xfw_window_action_menu_new (window);
+  gtk_menu_attach_to_widget (GTK_MENU (menu), anchor, NULL);
+  g_signal_connect (menu, "selection-done", G_CALLBACK (gtk_widget_destroy), NULL);
+
+  shopno_tasks_popup_menu (anchor, menu, event);
 }
 
 
@@ -182,7 +194,7 @@ shopno_tasks_button_button_press_event (GtkWidget      *widget,
   /* Ctrl+right-click is the panel's own menu */
   if (event->button == GDK_BUTTON_SECONDARY && (event->state & GDK_CONTROL_MASK) == 0)
     {
-      shopno_tasks_button_popup_menu (self, (GdkEvent *) event);
+      shopno_tasks_popup_window_menu (widget, self->window, (GdkEvent *) event);
       return GDK_EVENT_STOP;
     }
 

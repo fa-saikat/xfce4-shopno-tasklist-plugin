@@ -36,6 +36,16 @@ void       shopno_tasks_button_set_size     (ShopnoTasksButton *button,
                                              gint               size,
                                              gint               icon_size);
 
+/* Shows MENU next to ANCHOR, placed by the panel when there is one */
+void       shopno_tasks_popup_menu          (GtkWidget         *anchor,
+                                             GtkWidget         *menu,
+                                             GdkEvent          *event);
+
+/* Shows the window manager's menu for WINDOW next to ANCHOR */
+void       shopno_tasks_popup_window_menu   (GtkWidget         *anchor,
+                                             XfwWindow         *window,
+                                             GdkEvent          *event);
+
 G_END_DECLS
 
 #endif /* !__SHOPNO_TASKS_BUTTON_H__ */

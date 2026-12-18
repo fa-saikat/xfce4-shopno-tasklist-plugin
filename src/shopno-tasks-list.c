@@ -18,6 +18,7 @@
 
 #include "shopno-tasks-button.h"
 #include "shopno-tasks-list.h"
+#include "shopno-tasks-overflow.h"
 
 /* Titled buttons on a thick horizontal panel go in extra rows, so that no
  * row is taller than this */
@@ -41,6 +42,11 @@ struct _ShopnoTasksList
 
   /* The buttons in the order their windows opened, shown or not */
   GList               *children;
+
+  /* The button that lists the windows whose buttons do not fit, in the
+   * last place of a full panel; and whether it is shown */
+  GtkWidget           *overflow;
+  gboolean             overflowing;
 
   /* XfwWindow → ShopnoTasksButton, for every window that can have a
    * button, shown or not */
@@ -203,6 +209,7 @@ shopno_tasks_list_setup_all (ShopnoTasksList *self)
   GList *li;
 
   shopno_tasks_list_update_layout (self);
+  shopno_tasks_overflow_set_icon_size (SHOPNO_TASKS_OVERFLOW (self->overflow), self->button_icon_size);
 
   for (li = self->children; li != NULL; li = li->next)
     shopno_tasks_list_setup_button (self, li->data);
@@ -236,6 +243,23 @@ shopno_tasks_list_window_state_changed (XfwWindow       *window,
 {
   if ((changed_mask & (XFW_WINDOW_STATE_SKIP_TASKLIST | XFW_WINDOW_STATE_PINNED)) != 0)
     shopno_tasks_list_window_changed (window, self);
+
+  /* The overflow button shows when a hidden window asks for attention */
+  if ((changed_mask & XFW_WINDOW_STATE_URGENT) != 0 && self->overflowing)
+    gtk_widget_queue_allocate (GTK_WIDGET (self));
+}
+
+
+
+/* The active window always keeps its button on the panel, which can move
+ * it out of the overflow menu */
+static void
+shopno_tasks_list_active_window_changed (XfwScreen       *screen,
+                                         XfwWindow       *previous,
+                                         ShopnoTasksList *self)
+{
+  if (self->overflowing)
+    gtk_widget_queue_allocate (GTK_WIDGET (self));
 }
 
 
@@ -513,77 +537,152 @@ shopno_tasks_list_get_preferred_height (GtkWidget *widget,
 
 
 
+/* Where the grid cell at LANE, COLUMN is, for buttons BUTTON_LENGTH long */
+static void
+shopno_tasks_list_get_cell (ShopnoTasksList     *self,
+                            const GtkAllocation *allocation,
+                            gint                 lane,
+                            gint                 column,
+                            gint                 button_length,
+                            GtkAllocation       *cell)
+{
+  gboolean horizontal = self->orientation == GTK_ORIENTATION_HORIZONTAL;
+  gint     length = horizontal ? allocation->width : allocation->height;
+  gint     across = horizontal ? allocation->height : allocation->width;
+  gint     along, lane_start, lane_size;
+
+  /* The lanes share the panel's size; the first ones take the pixels left
+   * over */
+  lane_size = across / self->lanes;
+  lane_start = lane * lane_size + MIN (lane, across % self->lanes);
+  if (lane < across % self->lanes)
+    lane_size++;
+
+  along = column * button_length;
+  if (horizontal && gtk_widget_get_direction (GTK_WIDGET (self)) == GTK_TEXT_DIR_RTL)
+    along = length - along - button_length;
+
+  if (horizontal)
+    {
+      cell->x = allocation->x + along;
+      cell->y = allocation->y + lane_start;
+      cell->width = button_length;
+      cell->height = lane_size;
+    }
+  else
+    {
+      cell->x = allocation->x + lane_start;
+      cell->y = allocation->y + along;
+      cell->width = lane_size;
+      cell->height = button_length;
+    }
+}
+
+
+
+static void
+shopno_tasks_list_place (GtkWidget     *child,
+                         GtkAllocation *cell,
+                         gboolean       shown)
+{
+  GtkRequisition child_req;
+
+  /* GTK wants every child measured before it is placed */
+  gtk_widget_get_preferred_size (child, &child_req, NULL);
+
+  gtk_widget_set_child_visible (child, shown);
+  gtk_widget_size_allocate (child, cell);
+}
+
+
+
 static void
 shopno_tasks_list_size_allocate (GtkWidget     *widget,
                                  GtkAllocation *allocation)
 {
   ShopnoTasksList *self = SHOPNO_TASKS_LIST (widget);
-  gboolean         horizontal = self->orientation == GTK_ORIENTATION_HORIZONTAL;
-  gboolean         rtl = horizontal && gtk_widget_get_direction (widget) == GTK_TEXT_DIR_RTL;
-  GtkAllocation    child_alloc;
-  GtkRequisition   child_req;
+  GtkAllocation    cell, overflow_cell;
+  GPtrArray       *buttons, *hidden;
   GList           *li;
-  gint             length, across;
-  gint             n, columns, i;
+  XfwWindow       *window;
+  gint             length;
+  gint             columns, fit_columns, n_shown;
   gint             button_min, button_natural, button_length;
-  gint             lane, column, along, lane_start, lane_size;
+  guint            i;
 
   gtk_widget_set_allocation (widget, allocation);
 
-  length = horizontal ? allocation->width : allocation->height;
-  across = horizontal ? allocation->height : allocation->width;
+  length = self->orientation == GTK_ORIENTATION_HORIZONTAL ? allocation->width : allocation->height;
 
-  n = shopno_tasks_list_count_visible (self);
-  columns = MAX (1, (n + self->lanes - 1) / self->lanes);
+  buttons = g_ptr_array_new ();
+  for (li = self->children; li != NULL; li = li->next)
+    if (gtk_widget_get_visible (li->data))
+      g_ptr_array_add (buttons, li->data);
 
-  /* Share the length out evenly, never above the natural length and never
-   * below a square: what does not fit then is not shown */
   shopno_tasks_list_get_button_length (self, &button_min, &button_natural);
-  button_length = CLAMP (length / columns, button_min, button_natural);
+  columns = MAX (1, ((gint) buttons->len + self->lanes - 1) / self->lanes);
+  fit_columns = MAX (1, length / MAX (button_min, 1));
 
-  for (li = self->children, i = 0; li != NULL; li = li->next)
+  if (columns <= fit_columns)
     {
-      GtkWidget *child = li->data;
+      /* Everything fits: share the length out evenly, never above the
+       * natural length and never below a square */
+      self->overflowing = FALSE;
+      n_shown = buttons->len;
+      button_length = CLAMP (length / columns, button_min, button_natural);
+    }
+  else
+    {
+      /* The buttons are as small as they get and still do not fit: fill
+       * every place but the last, which gets the overflow button */
+      self->overflowing = TRUE;
+      columns = fit_columns;
+      n_shown = columns * self->lanes - 1;
+      button_length = CLAMP (length / columns, button_min, button_natural);
 
-      if (!gtk_widget_get_visible (child))
-        continue;
-
-      lane = i % self->lanes;
-      column = i / self->lanes;
-      i++;
-
-      /* The lanes share the panel's size; the first ones take the pixels
-       * left over */
-      lane_size = across / self->lanes;
-      lane_start = lane * lane_size + MIN (lane, across % self->lanes);
-      if (lane < across % self->lanes)
-        lane_size++;
-
-      along = column * button_length;
-      if (rtl)
-        along = length - along - button_length;
-
-      /* GTK wants every child measured before it is placed */
-      gtk_widget_get_preferred_size (child, &child_req, NULL);
-
-      if (horizontal)
+      /* The active window keeps its button: it takes the last place left,
+       * and the button there moves into the menu */
+      window = xfw_screen_get_active_window (self->screen);
+      if (window != NULL && n_shown > 0)
         {
-          child_alloc.x = allocation->x + along;
-          child_alloc.y = allocation->y + lane_start;
-          child_alloc.width = button_length;
-          child_alloc.height = lane_size;
+          for (i = n_shown; i < buttons->len; i++)
+            if (shopno_tasks_button_get_window (g_ptr_array_index (buttons, i)) == window)
+              {
+                gpointer active = g_ptr_array_steal_index (buttons, i);
+
+                g_ptr_array_insert (buttons, n_shown - 1, active);
+                break;
+              }
+        }
+    }
+
+  /* The overflow button goes in the last place of the grid */
+  shopno_tasks_list_get_cell (self, allocation, self->lanes - 1, columns - 1, button_length, &overflow_cell);
+  shopno_tasks_list_place (self->overflow, &overflow_cell, self->overflowing);
+
+  hidden = g_ptr_array_new ();
+  for (i = 0; i < buttons->len; i++)
+    {
+      GtkWidget *button = g_ptr_array_index (buttons, i);
+
+      if ((gint) i < n_shown)
+        {
+          shopno_tasks_list_get_cell (self, allocation, i % self->lanes, i / self->lanes, button_length, &cell);
+          shopno_tasks_list_place (button, &cell, TRUE);
         }
       else
         {
-          child_alloc.x = allocation->x + lane_start;
-          child_alloc.y = allocation->y + along;
-          child_alloc.width = lane_size;
-          child_alloc.height = button_length;
+          /* A hidden button sits under the overflow button, so a window
+           * minimizes towards that */
+          shopno_tasks_list_place (button, &overflow_cell, FALSE);
+          g_ptr_array_add (hidden, shopno_tasks_button_get_window (SHOPNO_TASKS_BUTTON (button)));
         }
-
-      gtk_widget_set_child_visible (child, (column + 1) * button_length <= length);
-      gtk_widget_size_allocate (child, &child_alloc);
     }
+
+  shopno_tasks_overflow_set_windows (SHOPNO_TASKS_OVERFLOW (self->overflow), hidden);
+
+  g_ptr_array_unref (hidden);
+  g_ptr_array_unref (buttons);
 }
 
 
@@ -611,6 +710,13 @@ shopno_tasks_list_remove (GtkContainer *container,
   ShopnoTasksList *self = SHOPNO_TASKS_LIST (container);
   gboolean         was_visible = gtk_widget_get_visible (widget);
 
+  if (widget == self->overflow)
+    {
+      gtk_widget_unparent (widget);
+      self->overflow = NULL;
+      return;
+    }
+
   self->children = g_list_remove (self->children, widget);
   gtk_widget_unparent (widget);
 
@@ -637,6 +743,9 @@ shopno_tasks_list_forall (GtkContainer *container,
       li = li->next;
       callback (child, data);
     }
+
+  if (include_internals && self->overflow != NULL)
+    callback (self->overflow, data);
 }
 
 
@@ -685,6 +794,12 @@ shopno_tasks_list_dispose (GObject *object)
 
   g_clear_pointer (&self->buttons, g_hash_table_destroy);
 
+  if (self->overflow != NULL)
+    {
+      gtk_widget_unparent (self->overflow);
+      self->overflow = NULL;
+    }
+
   G_OBJECT_CLASS (shopno_tasks_list_parent_class)->dispose (object);
 }
 
@@ -721,6 +836,10 @@ shopno_tasks_list_init (ShopnoTasksList *self)
   /* Owned by the list; the table only points at them */
   self->buttons = g_hash_table_new (g_direct_hash, g_direct_equal);
 
+  self->overflow = shopno_tasks_overflow_new ();
+  gtk_widget_set_parent (self->overflow, GTK_WIDGET (self));
+  gtk_widget_show (self->overflow);
+
   self->orientation = GTK_ORIENTATION_HORIZONTAL;
   self->rows = 1;
   self->edge = SHOPNO_TASKS_EDGE_TOP;
@@ -749,6 +868,8 @@ shopno_tasks_list_new (ShopnoTasksSettings *settings)
                     G_CALLBACK (shopno_tasks_list_window_opened), self);
   g_signal_connect (self->screen, "window-closed",
                     G_CALLBACK (shopno_tasks_list_window_closed), self);
+  g_signal_connect (self->screen, "active-window-changed",
+                    G_CALLBACK (shopno_tasks_list_active_window_changed), self);
 
   manager = xfw_screen_get_workspace_manager (self->screen);
   g_signal_connect (manager, "workspace-group-created",
@@ -803,4 +924,6 @@ shopno_tasks_list_set_edge (ShopnoTasksList *list,
   gtk_style_context_remove_class (context, classes[list->edge]);
   gtk_style_context_add_class (context, classes[edge]);
   list->edge = edge;
+
+  shopno_tasks_overflow_set_edge (SHOPNO_TASKS_OVERFLOW (list->overflow), edge);
 }

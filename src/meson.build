@@ -23,6 +23,7 @@ shopno_tasks_core = static_library(
     'shopno-tasks-button.c',
     'shopno-tasks-dialog.c',
     'shopno-tasks-list.c',
+    'shopno-tasks-overflow.c',
     'shopno-tasks-settings.c',
     'shopno-tasks-style.c',
     resources,
