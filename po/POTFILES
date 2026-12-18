@@ -1,4 +1,5 @@
 data/shopno-tasklist.desktop.in
 src/shopno-tasks-button.c
 src/shopno-tasks-dialog.c
+src/shopno-tasks-overflow.c
 src/shopno-tasks-plugin.c

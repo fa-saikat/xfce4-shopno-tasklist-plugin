@@ -4,8 +4,11 @@
   padding: 0 4px;
 }
 
-.shopno-tasks-button.icon-only {
+.shopno-tasks-button.icon-only,
+.shopno-tasks-overflow {
   padding: 0;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* The active window: a bar on the side of the button that faces the
@@ -32,8 +35,10 @@
   opacity: 0.6;
 }
 
-/* A window that asks for attention */
-.shopno-tasks-button.urgent {
+/* A window that asks for attention, or the overflow button when one of
+ * the windows it lists does */
+.shopno-tasks-button.urgent,
+.shopno-tasks-overflow.urgent {
   background-image: linear-gradient(alpha(@theme_selected_bg_color, 0.35),
                                     alpha(@theme_selected_bg_color, 0.35));
 }
