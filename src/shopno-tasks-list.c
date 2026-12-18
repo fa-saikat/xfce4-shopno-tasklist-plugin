@@ -19,26 +19,51 @@
 #include "shopno-tasks-button.h"
 #include "shopno-tasks-list.h"
 
+/* Titled buttons on a thick horizontal panel go in extra rows, so that no
+ * row is taller than this */
+#define TITLED_ROW_MAX 32
+
+/* In deskbar mode titled buttons are rows across the panel, this tall;
+ * icon-only buttons are squares of this size */
+#define DESKBAR_ROW 36
+
+/* Room between an icon and the edges of its button */
+#define ICON_PADDING 4
+
 struct _ShopnoTasksList
 {
-  GtkBox               __parent__;
+  GtkContainer         __parent__;
 
   ShopnoTasksSettings *settings;
 
   XfwScreen           *screen;
   XfwWorkspaceGroup   *group;
 
+  /* The buttons in the order their windows opened, shown or not */
+  GList               *children;
+
   /* XfwWindow → ShopnoTasksButton, for every window that can have a
    * button, shown or not */
   GHashTable          *buttons;
 
+  /* The panel, as the plugin last described it */
+  GtkOrientation       orientation;
+  gboolean             deskbar;
+  gint                 rows;
   gint                 size;
   gint                 icon_size;
-  gboolean             titles_allowed;
   ShopnoTasksEdge      edge;
+
+  /* The layout worked out from those: the number of rows (columns on a
+   * vertical panel) the buttons fill, whether they show titles, and the
+   * size of their shorter side and of their icons */
+  gint                 lanes;
+  gboolean             show_titles;
+  gint                 button_size;
+  gint                 button_icon_size;
 };
 
-G_DEFINE_FINAL_TYPE (ShopnoTasksList, shopno_tasks_list, GTK_TYPE_BOX)
+G_DEFINE_FINAL_TYPE (ShopnoTasksList, shopno_tasks_list, GTK_TYPE_CONTAINER)
 
 static void shopno_tasks_list_set_group (ShopnoTasksList   *self,
                                          XfwWorkspaceGroup *group);
@@ -112,17 +137,62 @@ shopno_tasks_list_update_all (ShopnoTasksList *self)
 
 
 
+/*
+ * Layout
+ *
+ * The buttons fill a grid of "lanes": rows on a horizontal panel, columns
+ * on a vertical one. They go down the lanes first and then along the
+ * panel, like the panel's own Window Buttons, so a new window always
+ * comes last and the others stay where they are.
+ */
+
+static void
+shopno_tasks_list_update_layout (ShopnoTasksList *self)
+{
+  gboolean titles;
+
+  /* Titles never fit on a vertical panel */
+  titles = shopno_tasks_settings_get_button_mode (self->settings) == SHOPNO_TASKS_BUTTON_MODE_ICON_TITLE
+           && (self->orientation == GTK_ORIENTATION_HORIZONTAL || self->deskbar);
+
+  self->show_titles = titles;
+  self->lanes = MAX (self->rows, 1);
+
+  if (self->deskbar && titles)
+    {
+      /* Rows of icon and title across the panel, in as many columns as the
+       * panel has rows */
+      self->button_size = DESKBAR_ROW;
+    }
+  else if (self->deskbar)
+    {
+      /* A grid of icons across the wide panel */
+      self->lanes = MAX (self->lanes, self->size / DESKBAR_ROW);
+      self->button_size = self->size / self->lanes;
+    }
+  else if (titles)
+    {
+      self->lanes = MAX (self->lanes, self->size / TITLED_ROW_MAX);
+      self->button_size = self->size / self->lanes;
+    }
+  else
+    {
+      self->button_size = self->size / self->lanes;
+    }
+
+  /* The panel picks its icon size for one of its own rows; a button can be
+   * smaller than that */
+  self->button_icon_size = MAX (1, MIN (self->icon_size, self->button_size - 2 * ICON_PADDING));
+}
+
+
+
 static void
 shopno_tasks_list_setup_button (ShopnoTasksList   *self,
                                 ShopnoTasksButton *button)
 {
-  gboolean show_title;
-
-  show_title = self->titles_allowed
-               && shopno_tasks_settings_get_button_mode (self->settings) == SHOPNO_TASKS_BUTTON_MODE_ICON_TITLE;
-
-  shopno_tasks_button_set_show_title (button, show_title);
-  shopno_tasks_button_set_size (button, self->size, self->icon_size);
+  shopno_tasks_button_set_show_title (button, self->show_titles);
+  shopno_tasks_button_set_size (button, self->button_size, self->button_icon_size);
 }
 
 
@@ -130,12 +200,14 @@ shopno_tasks_list_setup_button (ShopnoTasksList   *self,
 static void
 shopno_tasks_list_setup_all (ShopnoTasksList *self)
 {
-  GHashTableIter iter;
-  gpointer       button;
+  GList *li;
 
-  g_hash_table_iter_init (&iter, self->buttons);
-  while (g_hash_table_iter_next (&iter, NULL, &button))
-    shopno_tasks_list_setup_button (self, button);
+  shopno_tasks_list_update_layout (self);
+
+  for (li = self->children; li != NULL; li = li->next)
+    shopno_tasks_list_setup_button (self, li->data);
+
+  gtk_widget_queue_resize (GTK_WIDGET (self));
 }
 
 
@@ -228,7 +300,7 @@ shopno_tasks_list_add_window (ShopnoTasksList *self,
   button = shopno_tasks_button_new (window);
   g_hash_table_insert (self->buttons, window, button);
   shopno_tasks_list_setup_button (self, SHOPNO_TASKS_BUTTON (button));
-  gtk_box_pack_start (GTK_BOX (self), button, FALSE, FALSE, 0);
+  gtk_container_add (GTK_CONTAINER (self), button);
 
   g_signal_connect (window, "workspace-changed",
                     G_CALLBACK (shopno_tasks_list_window_changed), self);
@@ -339,40 +411,82 @@ shopno_tasks_list_group_created (XfwWorkspaceManager *manager,
  * GtkWidget
  */
 
-/* Along the panel the list asks for its whole row but makes do with one
+/* The length of one button along the panel: at least and at most */
+static void
+shopno_tasks_list_get_button_length (ShopnoTasksList *self,
+                                     gint            *minimum,
+                                     gint            *natural)
+{
+  GList *li;
+  gint   child_natural;
+
+  /* Icon-only buttons are square, and deskbar rows are as tall as a
+   * square is wide */
+  *minimum = *natural = self->button_size;
+  if (!self->show_titles || self->deskbar)
+    return;
+
+  /* Titled buttons ask for the same width (see TITLE_CHARS) and can shrink
+   * to a square */
+  for (li = self->children; li != NULL; li = li->next)
+    if (gtk_widget_get_visible (li->data))
+      {
+        gtk_widget_get_preferred_width (li->data, NULL, &child_natural);
+        *natural = MAX (*natural, child_natural);
+      }
+}
+
+
+
+static gint
+shopno_tasks_list_count_visible (ShopnoTasksList *self)
+{
+  GList *li;
+  gint   n = 0;
+
+  for (li = self->children; li != NULL; li = li->next)
+    if (gtk_widget_get_visible (li->data))
+      n++;
+
+  return n;
+}
+
+
+
+/* Along the panel the list asks for its whole grid but makes do with one
  * button, like the panel's own Window Buttons. When an expanding item,
  * such as the usual expanding separator, needs the room, the panel
- * squeezes the list, and the box shrinks every button evenly towards a
- * square icon.
+ * squeezes the list, and every button shrinks evenly towards a square.
  *
  * This needs the plugin to run inside the panel: the panel shows an
  * out-of-process plugin at its minimum size only. */
 static void
-shopno_tasks_list_limit_minimum (ShopnoTasksList *self,
-                                 GtkOrientation   orientation,
-                                 gint            *minimum)
+shopno_tasks_list_get_preferred_length (ShopnoTasksList *self,
+                                        GtkOrientation   orientation,
+                                        gint            *minimum,
+                                        gint            *natural)
 {
-  GList *children, *li;
-  gint   child_min;
+  gint n, columns, button_min, button_natural;
 
-  if (gtk_orientable_get_orientation (GTK_ORIENTABLE (self)) != orientation)
-    return;
+  /* Across the panel: its full size */
+  if (orientation != self->orientation)
+    {
+      *minimum = *natural = self->size;
+      return;
+    }
 
-  *minimum = 0;
+  n = shopno_tasks_list_count_visible (self);
+  if (n == 0)
+    {
+      *minimum = *natural = 0;
+      return;
+    }
 
-  children = gtk_container_get_children (GTK_CONTAINER (self));
-  for (li = children; li != NULL; li = li->next)
-    if (gtk_widget_get_visible (li->data))
-      {
-        if (orientation == GTK_ORIENTATION_HORIZONTAL)
-          gtk_widget_get_preferred_width (li->data, &child_min, NULL);
-        else
-          gtk_widget_get_preferred_height (li->data, &child_min, NULL);
+  shopno_tasks_list_get_button_length (self, &button_min, &button_natural);
+  columns = (n + self->lanes - 1) / self->lanes;
 
-        *minimum = child_min;
-        break;
-      }
-  g_list_free (children);
+  *minimum = button_min;
+  *natural = columns * button_natural;
 }
 
 
@@ -382,20 +496,8 @@ shopno_tasks_list_get_preferred_width (GtkWidget *widget,
                                        gint      *minimum,
                                        gint      *natural)
 {
-  GTK_WIDGET_CLASS (shopno_tasks_list_parent_class)->get_preferred_width (widget, minimum, natural);
-  shopno_tasks_list_limit_minimum (SHOPNO_TASKS_LIST (widget), GTK_ORIENTATION_HORIZONTAL, minimum);
-}
-
-
-
-static void
-shopno_tasks_list_get_preferred_width_for_height (GtkWidget *widget,
-                                                  gint       height,
-                                                  gint      *minimum,
-                                                  gint      *natural)
-{
-  GTK_WIDGET_CLASS (shopno_tasks_list_parent_class)->get_preferred_width_for_height (widget, height, minimum, natural);
-  shopno_tasks_list_limit_minimum (SHOPNO_TASKS_LIST (widget), GTK_ORIENTATION_HORIZONTAL, minimum);
+  shopno_tasks_list_get_preferred_length (SHOPNO_TASKS_LIST (widget), GTK_ORIENTATION_HORIZONTAL,
+                                          minimum, natural);
 }
 
 
@@ -405,20 +507,144 @@ shopno_tasks_list_get_preferred_height (GtkWidget *widget,
                                         gint      *minimum,
                                         gint      *natural)
 {
-  GTK_WIDGET_CLASS (shopno_tasks_list_parent_class)->get_preferred_height (widget, minimum, natural);
-  shopno_tasks_list_limit_minimum (SHOPNO_TASKS_LIST (widget), GTK_ORIENTATION_VERTICAL, minimum);
+  shopno_tasks_list_get_preferred_length (SHOPNO_TASKS_LIST (widget), GTK_ORIENTATION_VERTICAL,
+                                          minimum, natural);
 }
 
 
 
 static void
-shopno_tasks_list_get_preferred_height_for_width (GtkWidget *widget,
-                                                  gint       width,
-                                                  gint      *minimum,
-                                                  gint      *natural)
+shopno_tasks_list_size_allocate (GtkWidget     *widget,
+                                 GtkAllocation *allocation)
 {
-  GTK_WIDGET_CLASS (shopno_tasks_list_parent_class)->get_preferred_height_for_width (widget, width, minimum, natural);
-  shopno_tasks_list_limit_minimum (SHOPNO_TASKS_LIST (widget), GTK_ORIENTATION_VERTICAL, minimum);
+  ShopnoTasksList *self = SHOPNO_TASKS_LIST (widget);
+  gboolean         horizontal = self->orientation == GTK_ORIENTATION_HORIZONTAL;
+  gboolean         rtl = horizontal && gtk_widget_get_direction (widget) == GTK_TEXT_DIR_RTL;
+  GtkAllocation    child_alloc;
+  GtkRequisition   child_req;
+  GList           *li;
+  gint             length, across;
+  gint             n, columns, i;
+  gint             button_min, button_natural, button_length;
+  gint             lane, column, along, lane_start, lane_size;
+
+  gtk_widget_set_allocation (widget, allocation);
+
+  length = horizontal ? allocation->width : allocation->height;
+  across = horizontal ? allocation->height : allocation->width;
+
+  n = shopno_tasks_list_count_visible (self);
+  columns = MAX (1, (n + self->lanes - 1) / self->lanes);
+
+  /* Share the length out evenly, never above the natural length and never
+   * below a square: what does not fit then is not shown */
+  shopno_tasks_list_get_button_length (self, &button_min, &button_natural);
+  button_length = CLAMP (length / columns, button_min, button_natural);
+
+  for (li = self->children, i = 0; li != NULL; li = li->next)
+    {
+      GtkWidget *child = li->data;
+
+      if (!gtk_widget_get_visible (child))
+        continue;
+
+      lane = i % self->lanes;
+      column = i / self->lanes;
+      i++;
+
+      /* The lanes share the panel's size; the first ones take the pixels
+       * left over */
+      lane_size = across / self->lanes;
+      lane_start = lane * lane_size + MIN (lane, across % self->lanes);
+      if (lane < across % self->lanes)
+        lane_size++;
+
+      along = column * button_length;
+      if (rtl)
+        along = length - along - button_length;
+
+      /* GTK wants every child measured before it is placed */
+      gtk_widget_get_preferred_size (child, &child_req, NULL);
+
+      if (horizontal)
+        {
+          child_alloc.x = allocation->x + along;
+          child_alloc.y = allocation->y + lane_start;
+          child_alloc.width = button_length;
+          child_alloc.height = lane_size;
+        }
+      else
+        {
+          child_alloc.x = allocation->x + lane_start;
+          child_alloc.y = allocation->y + along;
+          child_alloc.width = lane_size;
+          child_alloc.height = button_length;
+        }
+
+      gtk_widget_set_child_visible (child, (column + 1) * button_length <= length);
+      gtk_widget_size_allocate (child, &child_alloc);
+    }
+}
+
+
+
+/*
+ * GtkContainer
+ */
+
+static void
+shopno_tasks_list_add (GtkContainer *container,
+                       GtkWidget    *widget)
+{
+  ShopnoTasksList *self = SHOPNO_TASKS_LIST (container);
+
+  self->children = g_list_append (self->children, widget);
+  gtk_widget_set_parent (widget, GTK_WIDGET (self));
+}
+
+
+
+static void
+shopno_tasks_list_remove (GtkContainer *container,
+                          GtkWidget    *widget)
+{
+  ShopnoTasksList *self = SHOPNO_TASKS_LIST (container);
+  gboolean         was_visible = gtk_widget_get_visible (widget);
+
+  self->children = g_list_remove (self->children, widget);
+  gtk_widget_unparent (widget);
+
+  if (was_visible)
+    gtk_widget_queue_resize (GTK_WIDGET (self));
+}
+
+
+
+static void
+shopno_tasks_list_forall (GtkContainer *container,
+                          gboolean      include_internals,
+                          GtkCallback   callback,
+                          gpointer      data)
+{
+  ShopnoTasksList *self = SHOPNO_TASKS_LIST (container);
+  GList           *li = self->children;
+
+  /* The callback may remove the child, as gtk_widget_destroy () does */
+  while (li != NULL)
+    {
+      GtkWidget *child = li->data;
+
+      li = li->next;
+      callback (child, data);
+    }
+}
+
+
+
+static GType
+shopno_tasks_list_child_type (GtkContainer *container)
+{
+  return SHOPNO_TYPE_TASKS_BUTTON;
 }
 
 
@@ -467,15 +693,20 @@ shopno_tasks_list_dispose (GObject *object)
 static void
 shopno_tasks_list_class_init (ShopnoTasksListClass *klass)
 {
-  GObjectClass   *object_class = G_OBJECT_CLASS (klass);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  GObjectClass      *object_class = G_OBJECT_CLASS (klass);
+  GtkWidgetClass    *widget_class = GTK_WIDGET_CLASS (klass);
+  GtkContainerClass *container_class = GTK_CONTAINER_CLASS (klass);
 
   object_class->dispose = shopno_tasks_list_dispose;
 
   widget_class->get_preferred_width = shopno_tasks_list_get_preferred_width;
-  widget_class->get_preferred_width_for_height = shopno_tasks_list_get_preferred_width_for_height;
   widget_class->get_preferred_height = shopno_tasks_list_get_preferred_height;
-  widget_class->get_preferred_height_for_width = shopno_tasks_list_get_preferred_height_for_width;
+  widget_class->size_allocate = shopno_tasks_list_size_allocate;
+
+  container_class->add = shopno_tasks_list_add;
+  container_class->remove = shopno_tasks_list_remove;
+  container_class->forall = shopno_tasks_list_forall;
+  container_class->child_type = shopno_tasks_list_child_type;
 }
 
 
@@ -485,9 +716,13 @@ shopno_tasks_list_init (ShopnoTasksList *self)
 {
   gtk_style_context_add_class (gtk_widget_get_style_context (GTK_WIDGET (self)), "shopno-tasks");
 
-  /* Owned by the box; the table only points at them */
+  gtk_widget_set_has_window (GTK_WIDGET (self), FALSE);
+
+  /* Owned by the list; the table only points at them */
   self->buttons = g_hash_table_new (g_direct_hash, g_direct_equal);
-  self->titles_allowed = TRUE;
+
+  self->orientation = GTK_ORIENTATION_HORIZONTAL;
+  self->rows = 1;
   self->edge = SHOPNO_TASKS_EDGE_TOP;
   shopno_tasks_list_set_edge (self, SHOPNO_TASKS_EDGE_BOTTOM);
 }
@@ -507,6 +742,7 @@ shopno_tasks_list_new (ShopnoTasksSettings *settings)
   self->settings = g_object_ref (settings);
   g_signal_connect_swapped (settings, "notify::button-mode",
                             G_CALLBACK (shopno_tasks_list_setup_all), self);
+  shopno_tasks_list_update_layout (self);
 
   self->screen = xfw_screen_get_default ();
   g_signal_connect (self->screen, "window-opened",
@@ -531,26 +767,21 @@ shopno_tasks_list_new (ShopnoTasksSettings *settings)
 
 
 void
-shopno_tasks_list_set_size (ShopnoTasksList *list,
-                            gint             size,
-                            gint             icon_size)
+shopno_tasks_list_set_panel (ShopnoTasksList *list,
+                             GtkOrientation   orientation,
+                             gboolean         deskbar,
+                             gint             rows,
+                             gint             size,
+                             gint             icon_size)
 {
   g_return_if_fail (SHOPNO_IS_TASKS_LIST (list));
 
-  list->size = size;
+  list->orientation = orientation;
+  list->deskbar = deskbar;
+  list->rows = MAX (rows, 1);
+  list->size = MAX (size, 1);
   list->icon_size = icon_size;
-  shopno_tasks_list_setup_all (list);
-}
 
-
-
-void
-shopno_tasks_list_set_titles_allowed (ShopnoTasksList *list,
-                                      gboolean         allowed)
-{
-  g_return_if_fail (SHOPNO_IS_TASKS_LIST (list));
-
-  list->titles_allowed = allowed;
   shopno_tasks_list_setup_all (list);
 }
 

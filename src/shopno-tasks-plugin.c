@@ -26,13 +26,6 @@
 #include "shopno-tasks-settings.h"
 #include "shopno-tasks-style.h"
 
-/* In deskbar mode the buttons are rows of icon and title across the whole
- * width of the panel, at most this tall */
-#define DESKBAR_ROW_SIZE 36
-
-/* Space around the icon in a deskbar row */
-#define DESKBAR_ROW_PADDING 12
-
 typedef struct _ShopnoTasksPluginClass ShopnoTasksPluginClass;
 typedef struct _ShopnoTasksPlugin      ShopnoTasksPlugin;
 
@@ -53,7 +46,7 @@ struct _ShopnoTasksPlugin
 
 /* Resident: the module registers GResources and static GTypes, which do
  * not survive being unloaded. It runs inside the panel (X-XFCE-Internal),
- * see shopno_tasks_list_limit_minimum (). */
+ * see shopno_tasks_list_get_preferred_length (). */
 XFCE_PANEL_DEFINE_PLUGIN_RESIDENT (ShopnoTasksPlugin, shopno_tasks_plugin)
 
 
@@ -107,21 +100,13 @@ shopno_tasks_plugin_update_layout (ShopnoTasksPlugin *self)
   XfcePanelPlugin *plugin = XFCE_PANEL_PLUGIN (self);
   ShopnoTasksList *list = SHOPNO_TASKS_LIST (self->list);
   ShopnoTasksEdge  edge;
-  gint             size;
-  gint             icon_size;
 
-  size = xfce_panel_plugin_get_size (plugin) / xfce_panel_plugin_get_nrows (plugin);
-  icon_size = xfce_panel_plugin_get_icon_size (plugin);
-
-  if (xfce_panel_plugin_get_mode (plugin) == XFCE_PANEL_PLUGIN_MODE_DESKBAR)
-    {
-      size = MIN (size, DESKBAR_ROW_SIZE);
-      icon_size = MIN (icon_size, size - DESKBAR_ROW_PADDING);
-    }
-
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (self->list), xfce_panel_plugin_get_orientation (plugin));
-  shopno_tasks_list_set_titles_allowed (list, xfce_panel_plugin_get_mode (plugin) != XFCE_PANEL_PLUGIN_MODE_VERTICAL);
-  shopno_tasks_list_set_size (list, size, icon_size);
+  shopno_tasks_list_set_panel (list,
+                               xfce_panel_plugin_get_orientation (plugin),
+                               xfce_panel_plugin_get_mode (plugin) == XFCE_PANEL_PLUGIN_MODE_DESKBAR,
+                               xfce_panel_plugin_get_nrows (plugin),
+                               xfce_panel_plugin_get_size (plugin),
+                               xfce_panel_plugin_get_icon_size (plugin));
 
   /* The arrow points away from the edge the panel is on */
   switch (xfce_panel_plugin_arrow_type (plugin))

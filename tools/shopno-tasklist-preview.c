@@ -29,14 +29,18 @@
 
 static gint     size = 40;
 static gint     icon_size = 24;
+static gint     rows = 1;
 static gboolean vertical;
+static gboolean deskbar;
 static gboolean icons_only;
 
 static const GOptionEntry entries[] =
 {
   { "size", 's', 0, G_OPTION_ARG_INT, &size, "Panel size in pixels (default 40)", "PX" },
   { "icon-size", 'i', 0, G_OPTION_ARG_INT, &icon_size, "Icon size in pixels (default 24)", "PX" },
+  { "rows", 'r', 0, G_OPTION_ARG_INT, &rows, "Number of panel rows (default 1)", "N" },
   { "vertical", 'v', 0, G_OPTION_ARG_NONE, &vertical, "Lay the buttons out like a vertical panel", NULL },
+  { "deskbar", 'd', 0, G_OPTION_ARG_NONE, &deskbar, "Lay the buttons out like a deskbar panel", NULL },
   { "icons-only", 'n', 0, G_OPTION_ARG_NONE, &icons_only, "Start with icons only", NULL },
   { NULL }
 };
@@ -89,12 +93,14 @@ main (int    argc,
   box = gtk_box_new (vertical ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL, 6);
   gtk_container_add (GTK_CONTAINER (window), box);
 
+  /* A deskbar is a vertical panel too */
+  vertical = vertical || deskbar;
+
   list = shopno_tasks_list_new (settings);
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (list),
-                                  vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
-  shopno_tasks_list_set_titles_allowed (SHOPNO_TASKS_LIST (list), !vertical);
+  shopno_tasks_list_set_panel (SHOPNO_TASKS_LIST (list),
+                               vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL,
+                               deskbar, rows, size, icon_size);
   shopno_tasks_list_set_edge (SHOPNO_TASKS_LIST (list), vertical ? SHOPNO_TASKS_EDGE_LEFT : SHOPNO_TASKS_EDGE_BOTTOM);
-  shopno_tasks_list_set_size (SHOPNO_TASKS_LIST (list), size, icon_size);
   gtk_box_pack_start (GTK_BOX (box), list, TRUE, TRUE, 0);
 
   button = gtk_button_new_with_label ("Properties…");
