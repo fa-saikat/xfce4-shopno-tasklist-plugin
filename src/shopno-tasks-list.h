@@ -32,20 +32,20 @@ typedef enum
 ShopnoTasksEdge;
 
 #define SHOPNO_TYPE_TASKS_LIST (shopno_tasks_list_get_type ())
-G_DECLARE_FINAL_TYPE (ShopnoTasksList, shopno_tasks_list, SHOPNO, TASKS_LIST, GtkBox)
+G_DECLARE_FINAL_TYPE (ShopnoTasksList, shopno_tasks_list, SHOPNO, TASKS_LIST, GtkContainer)
 
 /* The window buttons of the current workspace, in the order the windows
- * opened. Orient it with GtkOrientable. */
+ * opened */
 GtkWidget *shopno_tasks_list_new          (ShopnoTasksSettings *settings);
 
-/* The size of the buttons across the panel, and of their icons */
-void       shopno_tasks_list_set_size     (ShopnoTasksList     *list,
+/* Describes the panel: its orientation, whether it is in deskbar mode, its
+ * number of rows, its size across, and the icon size it picked for a row */
+void       shopno_tasks_list_set_panel    (ShopnoTasksList     *list,
+                                           GtkOrientation       orientation,
+                                           gboolean             deskbar,
+                                           gint                 rows,
                                            gint                 size,
                                            gint                 icon_size);
-
-/* Titles never fit on a vertical panel, whatever the button mode */
-void       shopno_tasks_list_set_titles_allowed (ShopnoTasksList *list,
-                                                 gboolean         allowed);
 
 void       shopno_tasks_list_set_edge     (ShopnoTasksList     *list,
                                            ShopnoTasksEdge      edge);
