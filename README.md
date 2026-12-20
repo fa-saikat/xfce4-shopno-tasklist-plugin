@@ -16,8 +16,8 @@ window, like Xfce's own **Window Buttons**, with a cleaner look.
 <a href="#limitations">Limitations</a>
 
 > [!NOTE]
-> Shopno Tasks is at an early stage. The basics work; live previews and
-> more are on the way. Please
+> Shopno Tasks is at an early stage. The basics work; window
+> grouping and more are on the way. Please
 > [report problems](https://github.com/fa-saikat/xfce4-shopno-tasklist-plugin/issues/new/choose).
 
 ## Why this exists
@@ -38,6 +38,12 @@ button to switch to its window, or click the window in front to minimize
 it. Right-click a button for the window menu: minimize, maximize, move to
 another workspace, close and more.
 
+**Live previews.** Rest the pointer on a button to see its window, live.
+Click the preview to switch to the window, or close the window from there. A
+minimized window shows what it last looked like. Previews cost nothing while
+none is open. They need a compositor, such as the one built into Xfce's
+window manager; without one you get a larger icon and the full title.
+
 **Two styles.** Icons only, or icons and titles. Titled buttons all have the
 same width, so they do not jump about as titles change.
 
@@ -45,7 +51,8 @@ same width, so they do not jump about as titles change.
 mode, and follows the panel's size and your GTK and icon theme. The active
 window is marked on the side facing the screen edge. Minimized windows are
 dimmed, and windows that ask for attention are highlighted. When the panel
-runs out of room, the buttons shrink evenly, down to their icons.
+runs out of room, the buttons shrink evenly, down to their icons. Windows that still do
+not fit go in a menu at the end.
 
 **Properties.** Choose icons only or icons and titles.
 
@@ -88,6 +95,7 @@ Dependencies:
 | GTK                                              | 3.24            |
 | libxfce4panel, libxfce4ui, libxfce4util, xfconf  | 4.20            |
 | libxfce4windowing                                | 4.20            |
+| libX11, libXcomposite, libXdamage, cairo         | any recent      |
 
 You also need `meson`, `ninja`, a C compiler, and `gettext`.
 
@@ -96,21 +104,22 @@ You also need `meson`, `ninja`, a C compiler, and `gettext`.
 ```sh
 sudo apt install build-essential meson ninja-build gettext pkg-config \
   libgtk-3-dev libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfconf-0-dev \
-  libxfce4windowing-0-dev
+  libxfce4windowing-0-dev libx11-dev libxcomposite-dev libxdamage-dev
 ```
 
 **Fedora**
 
 ```sh
 sudo dnf install gcc meson ninja-build gettext gtk3-devel \
-  xfce4-panel-devel libxfce4ui-devel libxfce4util-devel xfconf-devel libxfce4windowing-devel
+  xfce4-panel-devel libxfce4ui-devel libxfce4util-devel xfconf-devel libxfce4windowing-devel \
+  libX11-devel libXcomposite-devel libXdamage-devel
 ```
 
 **Arch Linux**
 
 ```sh
 sudo pacman -S --needed base-devel meson gettext gtk3 xfce4-panel libxfce4ui libxfce4util \
-  xfconf libxfce4windowing
+  xfconf libxfce4windowing libx11 libxcomposite libxdamage
 ```
 
 Build and install:

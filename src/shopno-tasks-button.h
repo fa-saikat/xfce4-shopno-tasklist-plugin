@@ -18,6 +18,8 @@
 #include <gtk/gtk.h>
 #include <libxfce4windowing/libxfce4windowing.h>
 
+#include "shopno-tasks-capture.h"
+
 G_BEGIN_DECLS
 
 #define SHOPNO_TYPE_TASKS_BUTTON (shopno_tasks_button_get_type ())
@@ -28,6 +30,10 @@ GtkWidget *shopno_tasks_button_new          (XfwWindow         *window);
 
 XfwWindow *shopno_tasks_button_get_window   (ShopnoTasksButton *button);
 
+/* Images of the window, for its preview */
+ShopnoTasksCapture *
+           shopno_tasks_button_get_capture  (ShopnoTasksButton *button);
+
 void       shopno_tasks_button_set_show_title (ShopnoTasksButton *button,
                                                gboolean           show_title);
 
@@ -35,6 +41,14 @@ void       shopno_tasks_button_set_show_title (ShopnoTasksButton *button,
 void       shopno_tasks_button_set_size     (ShopnoTasksButton *button,
                                              gint               size,
                                              gint               icon_size);
+
+/* The window's title and icon, with something to show for a window that has
+ * none */
+const gchar *
+           shopno_tasks_window_get_title    (XfwWindow         *window);
+void       shopno_tasks_window_set_image    (XfwWindow         *window,
+                                             GtkImage          *image,
+                                             gint               size);
 
 /* Shows MENU next to ANCHOR, placed by the panel when there is one */
 void       shopno_tasks_popup_menu          (GtkWidget         *anchor,

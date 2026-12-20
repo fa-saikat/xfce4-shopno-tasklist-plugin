@@ -14,6 +14,12 @@ shopno_tasks_deps = [
   libxfconf,
   libxfce4windowing,
   libxfce4windowingui,
+  libxfce4windowing_x11,
+  gtk_x11,
+  cairo_xlib,
+  x11,
+  xcomposite,
+  xdamage,
 ]
 
 # Everything except the panel glue, shared with the preview tool
@@ -21,9 +27,11 @@ shopno_tasks_core = static_library(
   'shopno-tasks-core',
   sources: [
     'shopno-tasks-button.c',
+    'shopno-tasks-capture-x11.c',
     'shopno-tasks-dialog.c',
     'shopno-tasks-list.c',
     'shopno-tasks-overflow.c',
+    'shopno-tasks-preview.c',
     'shopno-tasks-settings.c',
     'shopno-tasks-style.c',
     resources,
