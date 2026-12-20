@@ -7,6 +7,7 @@ resources = gnome.compile_resources(
 
 shopno_tasks_deps = [
   glib,
+  gio_unix,
   gtk,
   libxfce4panel,
   libxfce4ui,
@@ -26,14 +27,19 @@ shopno_tasks_deps = [
 shopno_tasks_core = static_library(
   'shopno-tasks-core',
   sources: [
+    'shopno-tasks-app.c',
     'shopno-tasks-button.c',
     'shopno-tasks-capture-x11.c',
     'shopno-tasks-dialog.c',
+    'shopno-tasks-group.c',
+    'shopno-tasks-item.c',
     'shopno-tasks-list.c',
     'shopno-tasks-overflow.c',
     'shopno-tasks-preview.c',
     'shopno-tasks-settings.c',
     'shopno-tasks-style.c',
+    'shopno-tasks-tile.c',
+    'shopno-tasks-window-menu.c',
     resources,
   ],
   include_directories: config_inc,

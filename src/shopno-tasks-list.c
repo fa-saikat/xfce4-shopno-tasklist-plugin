@@ -17,6 +17,7 @@
 #include <libxfce4windowing/libxfce4windowing.h>
 
 #include "shopno-tasks-button.h"
+#include "shopno-tasks-group.h"
 #include "shopno-tasks-list.h"
 #include "shopno-tasks-overflow.h"
 #include "shopno-tasks-preview.h"
@@ -43,6 +44,12 @@ struct _ShopnoTasksList
 
   /* The buttons in the order their windows opened, shown or not */
   GList               *children;
+
+  /* ShopnoTasksApp → ShopnoTasksGroup, for every application with several
+   * windows shown. Whether the group or its windows have a place on the
+   * panel is up to the layout. */
+  GHashTable          *groups;
+  GAppInfoMonitor     *app_monitor;
 
   /* The button that lists the windows whose buttons do not fit, in the
    * last place of a full panel; and whether it is shown */
@@ -135,6 +142,83 @@ shopno_tasks_list_update_button (ShopnoTasksList   *self,
 
 
 static void
+shopno_tasks_list_setup_item (ShopnoTasksList *self,
+                              ShopnoTasksItem *item);
+
+static void
+shopno_tasks_list_middle_clicked (ShopnoTasksItem *item,
+                                  guint            timestamp,
+                                  ShopnoTasksList *self);
+
+
+
+/* Makes a group for each application with several windows shown */
+static void
+shopno_tasks_list_update_groups (ShopnoTasksList *self)
+{
+  GHashTable    *windows;
+  GHashTableIter iter;
+  gpointer       app, array, group;
+  GList         *li;
+
+  /* ShopnoTasksApp → its windows, in order. The buttons keep the
+   * applications alive. */
+  windows = g_hash_table_new_full (NULL, NULL, NULL, (GDestroyNotify) g_ptr_array_unref);
+  if (shopno_tasks_settings_get_grouping (self->settings) != SHOPNO_TASKS_GROUPING_NEVER)
+    for (li = self->children; li != NULL; li = li->next)
+      if (gtk_widget_get_visible (li->data))
+        {
+          app = shopno_tasks_button_get_app (li->data);
+          array = g_hash_table_lookup (windows, app);
+          if (array == NULL)
+            {
+              array = g_ptr_array_new ();
+              g_hash_table_insert (windows, app, array);
+            }
+          g_ptr_array_add (array, shopno_tasks_button_get_window (li->data));
+        }
+
+  g_hash_table_iter_init (&iter, self->groups);
+  while (g_hash_table_iter_next (&iter, &app, &group))
+    {
+      array = g_hash_table_lookup (windows, app);
+      if (array == NULL || ((GPtrArray *) array)->len < 2)
+        {
+          g_hash_table_iter_remove (&iter);
+          gtk_widget_unparent (group);
+        }
+    }
+
+  g_hash_table_iter_init (&iter, windows);
+  while (g_hash_table_iter_next (&iter, &app, &array))
+    {
+      if (((GPtrArray *) array)->len < 2)
+        continue;
+
+      group = g_hash_table_lookup (self->groups, app);
+      if (group == NULL)
+        {
+          group = shopno_tasks_group_new (app);
+          shopno_tasks_list_setup_item (self, group);
+          g_signal_connect (group, "middle-clicked",
+                            G_CALLBACK (shopno_tasks_list_middle_clicked), self);
+          shopno_tasks_preview_add_button (SHOPNO_TASKS_PREVIEW (self->preview), group);
+          gtk_widget_set_parent (group, GTK_WIDGET (self));
+          /* The layout shows it */
+          gtk_widget_set_child_visible (group, FALSE);
+          gtk_widget_show (group);
+          g_hash_table_insert (self->groups, app, group);
+        }
+      shopno_tasks_group_set_windows (group, array);
+    }
+
+  g_hash_table_destroy (windows);
+  gtk_widget_queue_resize (GTK_WIDGET (self));
+}
+
+
+
+static void
 shopno_tasks_list_update_all (ShopnoTasksList *self)
 {
   GHashTableIter iter;
@@ -143,6 +227,8 @@ shopno_tasks_list_update_all (ShopnoTasksList *self)
   g_hash_table_iter_init (&iter, self->buttons);
   while (g_hash_table_iter_next (&iter, NULL, &button))
     shopno_tasks_list_update_button (self, button);
+
+  shopno_tasks_list_update_groups (self);
 }
 
 
@@ -198,11 +284,11 @@ shopno_tasks_list_update_layout (ShopnoTasksList *self)
 
 
 static void
-shopno_tasks_list_setup_button (ShopnoTasksList   *self,
-                                ShopnoTasksButton *button)
+shopno_tasks_list_setup_item (ShopnoTasksList *self,
+                              ShopnoTasksItem *item)
 {
-  shopno_tasks_button_set_show_title (button, self->show_titles);
-  shopno_tasks_button_set_size (button, self->button_size, self->button_icon_size);
+  shopno_tasks_item_set_show_title (item, self->show_titles);
+  shopno_tasks_item_set_size (item, self->button_size, self->button_icon_size);
 }
 
 
@@ -210,13 +296,19 @@ shopno_tasks_list_setup_button (ShopnoTasksList   *self,
 static void
 shopno_tasks_list_setup_all (ShopnoTasksList *self)
 {
-  GList *li;
+  GHashTableIter iter;
+  gpointer       group;
+  GList         *li;
 
   shopno_tasks_list_update_layout (self);
   shopno_tasks_overflow_set_icon_size (SHOPNO_TASKS_OVERFLOW (self->overflow), self->button_icon_size);
 
   for (li = self->children; li != NULL; li = li->next)
-    shopno_tasks_list_setup_button (self, li->data);
+    shopno_tasks_list_setup_item (self, li->data);
+
+  g_hash_table_iter_init (&iter, self->groups);
+  while (g_hash_table_iter_next (&iter, NULL, &group))
+    shopno_tasks_list_setup_item (self, group);
 
   gtk_widget_queue_resize (GTK_WIDGET (self));
 }
@@ -234,7 +326,82 @@ shopno_tasks_list_window_changed (XfwWindow       *window,
   ShopnoTasksButton *button = g_hash_table_lookup (self->buttons, window);
 
   if (button != NULL)
-    shopno_tasks_list_update_button (self, button);
+    {
+      shopno_tasks_list_update_button (self, button);
+      shopno_tasks_list_update_groups (self);
+    }
+}
+
+
+
+/* Some applications set their class late, or change it */
+static void
+shopno_tasks_list_window_class_changed (XfwWindow       *window,
+                                        ShopnoTasksList *self)
+{
+  ShopnoTasksButton *button = g_hash_table_lookup (self->buttons, window);
+
+  if (button != NULL)
+    {
+      shopno_tasks_button_update_app (button);
+      shopno_tasks_list_update_groups (self);
+    }
+}
+
+
+
+/* An application was installed or removed */
+static void
+shopno_tasks_list_apps_changed (ShopnoTasksList *self)
+{
+  GList *li;
+
+  shopno_tasks_app_reload ();
+  for (li = self->children; li != NULL; li = li->next)
+    shopno_tasks_button_update_app (li->data);
+
+  shopno_tasks_list_update_groups (self);
+}
+
+
+
+static void
+shopno_tasks_list_middle_clicked (ShopnoTasksItem *item,
+                                  guint            timestamp,
+                                  ShopnoTasksList *self)
+{
+  ShopnoTasksApp *app;
+  GPtrArray      *windows;
+  GError         *error = NULL;
+  guint           i;
+
+  switch (shopno_tasks_settings_get_middle_click (self->settings))
+    {
+    case SHOPNO_TASKS_MIDDLE_CLICK_CLOSE:
+      windows = g_ptr_array_new ();
+      if (SHOPNO_IS_TASKS_GROUP (item))
+        g_ptr_array_extend (windows, shopno_tasks_group_get_windows (SHOPNO_TASKS_GROUP (item)), NULL, NULL);
+      else
+        g_ptr_array_add (windows, shopno_tasks_button_get_window (SHOPNO_TASKS_BUTTON (item)));
+
+      for (i = 0; i < windows->len; i++)
+        if (!xfw_window_close (g_ptr_array_index (windows, i), timestamp, &error))
+          {
+            g_warning ("Could not close a window: %s", error->message);
+            g_clear_error (&error);
+          }
+      g_ptr_array_unref (windows);
+      break;
+
+    case SHOPNO_TASKS_MIDDLE_CLICK_NEW_WINDOW:
+      app = SHOPNO_IS_TASKS_GROUP (item) ? shopno_tasks_group_get_app (SHOPNO_TASKS_GROUP (item))
+                                         : shopno_tasks_button_get_app (SHOPNO_TASKS_BUTTON (item));
+      shopno_tasks_app_launch (app, GTK_WIDGET (item), timestamp);
+      break;
+
+    default:
+      break;
+    }
 }
 
 
@@ -284,6 +451,7 @@ shopno_tasks_list_remove_window (ShopnoTasksList *self,
     {
       g_hash_table_remove (self->buttons, window);
       gtk_widget_destroy (button);
+      shopno_tasks_list_update_groups (self);
     }
 }
 
@@ -327,16 +495,21 @@ shopno_tasks_list_add_window (ShopnoTasksList *self,
 
   button = shopno_tasks_button_new (window);
   g_hash_table_insert (self->buttons, window, button);
-  shopno_tasks_list_setup_button (self, SHOPNO_TASKS_BUTTON (button));
+  shopno_tasks_list_setup_item (self, SHOPNO_TASKS_ITEM (button));
   gtk_container_add (GTK_CONTAINER (self), button);
-  shopno_tasks_preview_add_button (SHOPNO_TASKS_PREVIEW (self->preview), SHOPNO_TASKS_BUTTON (button));
+  shopno_tasks_preview_add_button (SHOPNO_TASKS_PREVIEW (self->preview), SHOPNO_TASKS_ITEM (button));
 
   g_signal_connect (window, "workspace-changed",
                     G_CALLBACK (shopno_tasks_list_window_changed), self);
   g_signal_connect (window, "state-changed",
                     G_CALLBACK (shopno_tasks_list_window_state_changed), self);
+  g_signal_connect (window, "class-changed",
+                    G_CALLBACK (shopno_tasks_list_window_class_changed), self);
+  g_signal_connect (button, "middle-clicked",
+                    G_CALLBACK (shopno_tasks_list_middle_clicked), self);
 
   shopno_tasks_list_update_button (self, SHOPNO_TASKS_BUTTON (button));
+  shopno_tasks_list_update_groups (self);
 }
 
 
@@ -467,17 +640,54 @@ shopno_tasks_list_get_button_length (ShopnoTasksList *self,
 
 
 
-static gint
-shopno_tasks_list_count_visible (ShopnoTasksList *self)
+/* What goes on the panel, in order: the buttons of the windows shown, or with
+ * GROUPED one group in place of the first window of each application that
+ * has several. */
+static GPtrArray *
+shopno_tasks_list_get_items (ShopnoTasksList *self,
+                             gboolean         grouped)
 {
-  GList *li;
-  gint   n = 0;
+  GPtrArray  *items = g_ptr_array_new ();
+  GHashTable *seen = g_hash_table_new (g_direct_hash, g_direct_equal);
+  GtkWidget  *group;
+  GList      *li;
 
   for (li = self->children; li != NULL; li = li->next)
-    if (gtk_widget_get_visible (li->data))
-      n++;
+    {
+      if (!gtk_widget_get_visible (li->data))
+        continue;
 
-  return n;
+      group = grouped ? g_hash_table_lookup (self->groups, shopno_tasks_button_get_app (li->data)) : NULL;
+      if (group == NULL)
+        g_ptr_array_add (items, li->data);
+      else if (g_hash_table_add (seen, group))
+        g_ptr_array_add (items, group);
+    }
+
+  g_hash_table_destroy (seen);
+
+  return items;
+}
+
+
+
+static gint
+shopno_tasks_list_get_columns (ShopnoTasksList *self,
+                               GPtrArray       *items)
+{
+  return MAX (1, ((gint) items->len + self->lanes - 1) / self->lanes);
+}
+
+
+
+static gboolean
+shopno_tasks_list_item_has_window (GtkWidget *item,
+                                   XfwWindow *window)
+{
+  if (SHOPNO_IS_TASKS_GROUP (item))
+    return g_ptr_array_find (shopno_tasks_group_get_windows (SHOPNO_TASKS_GROUP (item)), window, NULL);
+
+  return shopno_tasks_button_get_window (SHOPNO_TASKS_BUTTON (item)) == window;
 }
 
 
@@ -495,7 +705,8 @@ shopno_tasks_list_get_preferred_length (ShopnoTasksList *self,
                                         gint            *minimum,
                                         gint            *natural)
 {
-  gint n, columns, button_min, button_natural;
+  GPtrArray *items;
+  gint       n, columns, button_min, button_natural;
 
   /* Across the panel: its full size */
   if (orientation != self->orientation)
@@ -504,7 +715,14 @@ shopno_tasks_list_get_preferred_length (ShopnoTasksList *self,
       return;
     }
 
-  n = shopno_tasks_list_count_visible (self);
+  /* Groups that are only for a full panel do not count: the list asks for
+   * the room to do without them */
+  items = shopno_tasks_list_get_items (self, shopno_tasks_settings_get_grouping (self->settings)
+                                             == SHOPNO_TASKS_GROUPING_ALWAYS);
+  n = items->len;
+  columns = shopno_tasks_list_get_columns (self, items);
+  g_ptr_array_unref (items);
+
   if (n == 0)
     {
       *minimum = *natural = 0;
@@ -512,7 +730,6 @@ shopno_tasks_list_get_preferred_length (ShopnoTasksList *self,
     }
 
   shopno_tasks_list_get_button_length (self, &button_min, &button_natural);
-  columns = (n + self->lanes - 1) / self->lanes;
 
   *minimum = button_min;
   *natural = columns * button_natural;
@@ -607,8 +824,12 @@ shopno_tasks_list_size_allocate (GtkWidget     *widget,
 {
   ShopnoTasksList *self = SHOPNO_TASKS_LIST (widget);
   GtkAllocation    cell, overflow_cell;
-  GPtrArray       *buttons, *hidden;
+  GHashTable      *places;
+  GHashTableIter   iter;
+  GPtrArray       *items, *hidden;
+  GtkWidget       *item;
   GList           *li;
+  gpointer         group, place;
   XfwWindow       *window;
   gint             length;
   gint             columns, fit_columns, n_shown;
@@ -619,21 +840,28 @@ shopno_tasks_list_size_allocate (GtkWidget     *widget,
 
   length = self->orientation == GTK_ORIENTATION_HORIZONTAL ? allocation->width : allocation->height;
 
-  buttons = g_ptr_array_new ();
-  for (li = self->children; li != NULL; li = li->next)
-    if (gtk_widget_get_visible (li->data))
-      g_ptr_array_add (buttons, li->data);
-
   shopno_tasks_list_get_button_length (self, &button_min, &button_natural);
-  columns = MAX (1, ((gint) buttons->len + self->lanes - 1) / self->lanes);
   fit_columns = MAX (1, length / MAX (button_min, 1));
+
+  items = shopno_tasks_list_get_items (self, shopno_tasks_settings_get_grouping (self->settings)
+                                             == SHOPNO_TASKS_GROUPING_ALWAYS);
+  columns = shopno_tasks_list_get_columns (self, items);
+
+  /* Full: group before anything goes into the overflow menu. There are no
+   * groups to use when the setting is never. */
+  if (columns > fit_columns)
+    {
+      g_ptr_array_unref (items);
+      items = shopno_tasks_list_get_items (self, TRUE);
+      columns = shopno_tasks_list_get_columns (self, items);
+    }
 
   if (columns <= fit_columns)
     {
       /* Everything fits: share the length out evenly, never above the
        * natural length and never below a square */
       self->overflowing = FALSE;
-      n_shown = buttons->len;
+      n_shown = items->len;
       button_length = CLAMP (length / columns, button_min, button_natural);
     }
   else
@@ -650,12 +878,12 @@ shopno_tasks_list_size_allocate (GtkWidget     *widget,
       window = xfw_screen_get_active_window (self->screen);
       if (window != NULL && n_shown > 0)
         {
-          for (i = n_shown; i < buttons->len; i++)
-            if (shopno_tasks_button_get_window (g_ptr_array_index (buttons, i)) == window)
+          for (i = n_shown; i < items->len; i++)
+            if (shopno_tasks_list_item_has_window (g_ptr_array_index (items, i), window))
               {
-                gpointer active = g_ptr_array_steal_index (buttons, i);
+                gpointer active = g_ptr_array_steal_index (items, i);
 
-                g_ptr_array_insert (buttons, n_shown - 1, active);
+                g_ptr_array_insert (items, n_shown - 1, active);
                 break;
               }
         }
@@ -665,29 +893,50 @@ shopno_tasks_list_size_allocate (GtkWidget     *widget,
   shopno_tasks_list_get_cell (self, allocation, self->lanes - 1, columns - 1, button_length, &overflow_cell);
   shopno_tasks_list_place (self->overflow, &overflow_cell, self->overflowing);
 
-  hidden = g_ptr_array_new ();
-  for (i = 0; i < buttons->len; i++)
+  /* The places on the panel; an item without one is in the overflow menu */
+  places = g_hash_table_new_full (g_direct_hash, g_direct_equal, NULL, g_free);
+  for (i = 0; i < items->len && (gint) i < n_shown; i++)
     {
-      GtkWidget *button = g_ptr_array_index (buttons, i);
+      shopno_tasks_list_get_cell (self, allocation, i % self->lanes, i / self->lanes, button_length, &cell);
+      g_hash_table_insert (places, g_ptr_array_index (items, i), g_memdup2 (&cell, sizeof (cell)));
+    }
 
-      if ((gint) i < n_shown)
+  g_hash_table_iter_init (&iter, self->groups);
+  while (g_hash_table_iter_next (&iter, NULL, &group))
+    {
+      place = g_hash_table_lookup (places, group);
+      shopno_tasks_list_place (group, place != NULL ? place : &overflow_cell, place != NULL);
+    }
+
+  hidden = g_ptr_array_new ();
+  for (li = self->children; li != NULL; li = li->next)
+    {
+      item = li->data;
+      if (!gtk_widget_get_visible (item))
+        continue;
+
+      place = g_hash_table_lookup (places, item);
+      if (place != NULL)
         {
-          shopno_tasks_list_get_cell (self, allocation, i % self->lanes, i / self->lanes, button_length, &cell);
-          shopno_tasks_list_place (button, &cell, TRUE);
+          shopno_tasks_list_place (item, place, TRUE);
+          continue;
         }
-      else
-        {
-          /* A hidden button sits under the overflow button, so a window
-           * minimizes towards that */
-          shopno_tasks_list_place (button, &overflow_cell, FALSE);
-          g_ptr_array_add (hidden, shopno_tasks_button_get_window (SHOPNO_TASKS_BUTTON (button)));
-        }
+
+      /* A hidden button sits under its group or the overflow button, so a
+       * window minimizes towards that */
+      group = g_hash_table_lookup (self->groups, shopno_tasks_button_get_app (SHOPNO_TASKS_BUTTON (item)));
+      if (group != NULL)
+        place = g_hash_table_lookup (places, group);
+      shopno_tasks_list_place (item, place != NULL ? place : &overflow_cell, FALSE);
+      if (place == NULL)
+        g_ptr_array_add (hidden, shopno_tasks_button_get_window (SHOPNO_TASKS_BUTTON (item)));
     }
 
   shopno_tasks_overflow_set_windows (SHOPNO_TASKS_OVERFLOW (self->overflow), hidden);
 
   g_ptr_array_unref (hidden);
-  g_ptr_array_unref (buttons);
+  g_hash_table_destroy (places);
+  g_ptr_array_unref (items);
 }
 
 
@@ -722,6 +971,13 @@ shopno_tasks_list_remove (GtkContainer *container,
       return;
     }
 
+  if (SHOPNO_IS_TASKS_GROUP (widget))
+    {
+      g_hash_table_remove (self->groups, shopno_tasks_group_get_app (SHOPNO_TASKS_GROUP (widget)));
+      gtk_widget_unparent (widget);
+      return;
+    }
+
   self->children = g_list_remove (self->children, widget);
   gtk_widget_unparent (widget);
 
@@ -739,6 +995,7 @@ shopno_tasks_list_forall (GtkContainer *container,
 {
   ShopnoTasksList *self = SHOPNO_TASKS_LIST (container);
   GList           *li = self->children;
+  GList           *groups;
 
   /* The callback may remove the child, as gtk_widget_destroy () does */
   while (li != NULL)
@@ -749,7 +1006,18 @@ shopno_tasks_list_forall (GtkContainer *container,
       callback (child, data);
     }
 
-  if (include_internals && self->overflow != NULL)
+  if (!include_internals)
+    return;
+
+  if (self->groups != NULL)
+    {
+      groups = g_hash_table_get_values (self->groups);
+      for (li = groups; li != NULL; li = li->next)
+        callback (li->data, data);
+      g_list_free (groups);
+    }
+
+  if (self->overflow != NULL)
     callback (self->overflow, data);
 }
 
@@ -771,6 +1039,8 @@ static void
 shopno_tasks_list_dispose (GObject *object)
 {
   ShopnoTasksList *self = SHOPNO_TASKS_LIST (object);
+  GHashTableIter   iter;
+  gpointer         group;
   GList           *windows, *li;
 
   if (self->screen != NULL)
@@ -795,6 +1065,23 @@ shopno_tasks_list_dispose (GObject *object)
     {
       g_signal_handlers_disconnect_by_data (self->settings, self);
       g_clear_object (&self->settings);
+    }
+
+  if (self->app_monitor != NULL)
+    {
+      g_signal_handlers_disconnect_by_data (self->app_monitor, self);
+      g_clear_object (&self->app_monitor);
+    }
+
+  if (self->groups != NULL)
+    {
+      g_hash_table_iter_init (&iter, self->groups);
+      while (g_hash_table_iter_next (&iter, NULL, &group))
+        {
+          g_hash_table_iter_remove (&iter);
+          gtk_widget_unparent (group);
+        }
+      g_clear_pointer (&self->groups, g_hash_table_destroy);
     }
 
   g_clear_pointer (&self->buttons, g_hash_table_destroy);
@@ -841,6 +1128,8 @@ shopno_tasks_list_init (ShopnoTasksList *self)
 
   /* Owned by the list; the table only points at them */
   self->buttons = g_hash_table_new (g_direct_hash, g_direct_equal);
+  /* The group keeps its application alive */
+  self->groups = g_hash_table_new (g_direct_hash, g_direct_equal);
 
   self->preview = shopno_tasks_preview_new ();
 
@@ -869,7 +1158,13 @@ shopno_tasks_list_new (ShopnoTasksSettings *settings)
   self->settings = g_object_ref (settings);
   g_signal_connect_swapped (settings, "notify::button-mode",
                             G_CALLBACK (shopno_tasks_list_setup_all), self);
+  g_signal_connect_swapped (settings, "notify::grouping",
+                            G_CALLBACK (shopno_tasks_list_update_groups), self);
   shopno_tasks_list_update_layout (self);
+
+  self->app_monitor = g_app_info_monitor_get ();
+  g_signal_connect_swapped (self->app_monitor, "changed",
+                            G_CALLBACK (shopno_tasks_list_apps_changed), self);
 
   self->screen = xfw_screen_get_default ();
   g_signal_connect (self->screen, "window-opened",

@@ -18,12 +18,14 @@
 #include <gtk/gtk.h>
 #include <libxfce4windowing/libxfce4windowing.h>
 
+#include "shopno-tasks-app.h"
 #include "shopno-tasks-capture.h"
+#include "shopno-tasks-item.h"
 
 G_BEGIN_DECLS
 
 #define SHOPNO_TYPE_TASKS_BUTTON (shopno_tasks_button_get_type ())
-G_DECLARE_FINAL_TYPE (ShopnoTasksButton, shopno_tasks_button, SHOPNO, TASKS_BUTTON, GtkToggleButton)
+G_DECLARE_FINAL_TYPE (ShopnoTasksButton, shopno_tasks_button, SHOPNO, TASKS_BUTTON, ShopnoTasksItem)
 
 /* One button on the panel for one window */
 GtkWidget *shopno_tasks_button_new          (XfwWindow         *window);
@@ -34,13 +36,10 @@ XfwWindow *shopno_tasks_button_get_window   (ShopnoTasksButton *button);
 ShopnoTasksCapture *
            shopno_tasks_button_get_capture  (ShopnoTasksButton *button);
 
-void       shopno_tasks_button_set_show_title (ShopnoTasksButton *button,
-                                               gboolean           show_title);
-
-/* The size of the button across the panel, and of its icon */
-void       shopno_tasks_button_set_size     (ShopnoTasksButton *button,
-                                             gint               size,
-                                             gint               icon_size);
+/* The application of the window, as last looked up */
+ShopnoTasksApp *
+           shopno_tasks_button_get_app      (ShopnoTasksButton *button);
+void       shopno_tasks_button_update_app   (ShopnoTasksButton *button);
 
 /* The window's title and icon, with something to show for a window that has
  * none */

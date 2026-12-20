@@ -84,6 +84,8 @@ shopno_tasks_plugin_load_settings (ShopnoTasksPlugin *self)
   self->channel = xfconf_channel_get ("xfce4-panel");
 
   shopno_tasks_plugin_bind (self, "button-mode", G_TYPE_UINT);
+  shopno_tasks_plugin_bind (self, "grouping", G_TYPE_UINT);
+  shopno_tasks_plugin_bind (self, "middle-click", G_TYPE_UINT);
 }
 
 

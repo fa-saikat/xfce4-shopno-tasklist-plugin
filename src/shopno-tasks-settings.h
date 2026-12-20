@@ -19,8 +19,10 @@
 
 G_BEGIN_DECLS
 
-/* What a window button shows. Stored as a number in xfconf, so new
- * modes go at the end. */
+/* The settings are stored as numbers in xfconf, so new values go at the
+ * end. */
+
+/* What a window button shows */
 typedef enum
 {
   SHOPNO_TASKS_BUTTON_MODE_ICON = 0,
@@ -29,12 +31,36 @@ typedef enum
 }
 ShopnoTasksButtonMode;
 
+/* When the windows of an application share one button */
+typedef enum
+{
+  SHOPNO_TASKS_GROUPING_NEVER = 0,
+  SHOPNO_TASKS_GROUPING_WHEN_FULL,
+  SHOPNO_TASKS_GROUPING_ALWAYS,
+  SHOPNO_TASKS_N_GROUPINGS
+}
+ShopnoTasksGrouping;
+
+/* What a middle-click on a button does */
+typedef enum
+{
+  SHOPNO_TASKS_MIDDLE_CLICK_NOTHING = 0,
+  SHOPNO_TASKS_MIDDLE_CLICK_CLOSE,
+  SHOPNO_TASKS_MIDDLE_CLICK_NEW_WINDOW,
+  SHOPNO_TASKS_N_MIDDLE_CLICKS
+}
+ShopnoTasksMiddleClick;
+
 #define SHOPNO_TYPE_TASKS_SETTINGS (shopno_tasks_settings_get_type ())
 G_DECLARE_FINAL_TYPE (ShopnoTasksSettings, shopno_tasks_settings, SHOPNO, TASKS_SETTINGS, GObject)
 
 ShopnoTasksSettings   *shopno_tasks_settings_new             (void);
 
 ShopnoTasksButtonMode  shopno_tasks_settings_get_button_mode (ShopnoTasksSettings *settings);
+
+ShopnoTasksGrouping    shopno_tasks_settings_get_grouping    (ShopnoTasksSettings *settings);
+
+ShopnoTasksMiddleClick shopno_tasks_settings_get_middle_click (ShopnoTasksSettings *settings);
 
 G_END_DECLS
 

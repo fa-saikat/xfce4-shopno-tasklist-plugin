@@ -60,3 +60,20 @@
   min-width: 0;
   min-height: 0;
 }
+
+/* The window the pointer is on, in the preview of a group */
+.shopno-tasks-preview.group .shopno-tasks-tile:hover {
+  border-radius: 3px;
+  background-color: alpha(@theme_fg_color, 0.1);
+}
+
+/* How many windows a group has */
+.shopno-tasks-count {
+  min-width: 8px;
+  padding: 0 2px;
+  border-radius: 3px;
+  font-size: 8px;
+  font-weight: bold;
+  color: @theme_selected_fg_color;
+  background-color: @theme_selected_bg_color;
+}

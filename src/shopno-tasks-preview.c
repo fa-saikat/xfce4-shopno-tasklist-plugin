@@ -14,10 +14,12 @@
 
 #include "config.h"
 
-#include <glib/gi18n-lib.h>
 #include <libxfce4panel/libxfce4panel.h>
 
+#include "shopno-tasks-button.h"
+#include "shopno-tasks-group.h"
 #include "shopno-tasks-preview.h"
+#include "shopno-tasks-tile.h"
 
 /* How long the pointer rests on a button before the preview opens, and how
  * long it has to get from the button to the preview before that closes */
@@ -28,32 +30,29 @@
  * as for the flyouts of the other Shopno plugins */
 #define GAP 12
 
-/* Around the contents: windows take no padding from CSS */
-#define MARGIN 8
+/* Around the tiles, which have the same once more on their inside. Windows
+ * take no padding from CSS. */
+#define MARGIN 4
+
+/* Between two windows of a group */
+#define SPACING 4
 
 /* Room for some of the title over the image of a narrow window */
 #define IMAGE_MIN_WIDTH 160
-
-#define ICON_SIZE 16
-
-/* Without an image, a larger icon and more of the title */
-#define ICON_SIZE_NO_IMAGE 48
-#define TITLE_CHARS_NO_IMAGE 40
 
 struct _ShopnoTasksPreview
 {
   GtkWindow           __parent__;
 
-  GtkWidget          *icon;
-  GtkWidget          *title;
-  GtkWidget          *image;
+  GtkWidget          *grid;
+
+  /* ShopnoTasksTile, one for each window, in order. The grid owns them. */
+  GPtrArray          *tiles;
 
   ShopnoTasksEdge     edge;
 
-  /* The button the preview is open for, and what it shows */
+  /* The button the preview is open for: for a window or for a group */
   GtkWidget          *button;
-  XfwWindow          *window;
-  ShopnoTasksCapture *capture;
   XfcePanelPlugin    *plugin;
 
   /* The button the preview is about to open for */
@@ -70,13 +69,26 @@ G_DEFINE_FINAL_TYPE (ShopnoTasksPreview, shopno_tasks_preview, GTK_TYPE_WINDOW)
  * Contents
  */
 
+/* The monitor with the panel on it */
+static void
+shopno_tasks_preview_get_monitor (ShopnoTasksPreview *self,
+                                  GdkRectangle       *area)
+{
+  GdkWindow  *panel = gtk_widget_get_window (gtk_widget_get_toplevel (self->button));
+  GdkMonitor *monitor;
+
+  monitor = gdk_display_get_monitor_at_window (gtk_widget_get_display (self->button), panel);
+  gdk_monitor_get_geometry (monitor, area);
+}
+
+
+
 /* Next to the middle of the button, outside the panel */
 static void
 shopno_tasks_preview_place (ShopnoTasksPreview *self)
 {
   GtkWidget      *toplevel = gtk_widget_get_toplevel (self->button);
   GdkWindow      *panel = gtk_widget_get_window (toplevel);
-  GdkMonitor     *monitor;
   GdkRectangle    area;
   GtkRequisition  size;
   gint            panel_x, panel_y, button_x, button_y, x, y;
@@ -109,96 +121,139 @@ shopno_tasks_preview_place (ShopnoTasksPreview *self)
       break;
     }
 
-  monitor = gdk_display_get_monitor_at_window (gtk_widget_get_display (self->button), panel);
-  gdk_monitor_get_geometry (monitor, &area);
+  shopno_tasks_preview_get_monitor (self, &area);
   x = MAX (area.x + GAP, MIN (x, area.x + area.width - size.width - GAP));
   y = MAX (area.y + GAP, MIN (y, area.y + area.height - size.height - GAP));
 
   gtk_window_move (GTK_WINDOW (self), x, y);
+
+  /* When a window opens, GTK only sends it to a new position if that is not
+   * where it last opened, and forgets that it was moved since. So move it
+   * here, before it opens. */
+  if (!gtk_widget_get_mapped (GTK_WIDGET (self)))
+    {
+      gtk_widget_realize (GTK_WIDGET (self));
+      gdk_window_move (gtk_widget_get_window (GTK_WIDGET (self)), x, y);
+    }
 }
 
 
 
-/* Returns whether the preview may have changed size */
 static gboolean
-shopno_tasks_preview_update_image (ShopnoTasksPreview *self)
+shopno_tasks_preview_is_beside_panel (ShopnoTasksPreview *self)
 {
-  gboolean had_image = gtk_widget_get_visible (self->image);
-  gboolean has_image;
-  gint     width, height, old_width, old_height;
+  return self->edge == SHOPNO_TASKS_EDGE_LEFT || self->edge == SHOPNO_TASKS_EDGE_RIGHT;
+}
 
-  has_image = shopno_tasks_capture_get_image (self->capture, &width, &height) != NULL;
-  gtk_widget_set_visible (self->image, has_image);
 
-  if (has_image)
+
+/* Puts the tiles in a row, or in a column when VERTICAL, and in more of them
+ * when they do not fit in one. Returns whether they all fit on the screen. */
+static gboolean
+shopno_tasks_preview_arrange (ShopnoTasksPreview *self,
+                              gboolean            vertical)
+{
+  GdkWindow     *panel = gtk_widget_get_window (gtk_widget_get_toplevel (self->button));
+  GdkRectangle   area;
+  GtkRequisition size;
+  gint           n = self->tiles->len;
+  gint           tile_width = 1, tile_height = 1;
+  gint           fit_x, fit_y, along, across, i;
+
+  shopno_tasks_preview_get_monitor (self, &area);
+  area.width -= 2 * (GAP + MARGIN);
+  area.height -= 2 * (GAP + MARGIN);
+
+  if (shopno_tasks_preview_is_beside_panel (self))
+    area.width -= gdk_window_get_width (panel);
+  else
+    area.height -= gdk_window_get_height (panel);
+
+  for (i = 0; i < n; i++)
+    {
+      gtk_widget_get_preferred_size (g_ptr_array_index (self->tiles, i), NULL, &size);
+      tile_width = MAX (tile_width, size.width);
+      tile_height = MAX (tile_height, size.height);
+    }
+
+  fit_x = MAX (1, (area.width + SPACING) / (tile_width + SPACING));
+  fit_y = MAX (1, (area.height + SPACING) / (tile_height + SPACING));
+  along = MIN (n, vertical ? fit_y : fit_x);
+  across = (n + along - 1) / along;
+
+  /* No wider than needed for that many rows */
+  along = (n + across - 1) / across;
+
+  for (i = 0; i < n; i++)
+    gtk_container_child_set (GTK_CONTAINER (self->grid), g_ptr_array_index (self->tiles, i),
+                             "left-attach", vertical ? i / along : i % along,
+                             "top-attach", vertical ? i % along : i / along,
+                             NULL);
+
+  return across <= (vertical ? fit_x : fit_y);
+}
+
+
+
+static void
+shopno_tasks_preview_set_style (ShopnoTasksPreview   *self,
+                                ShopnoTasksTileStyle  style,
+                                gint                  width,
+                                gint                  height,
+                                gdouble               scale)
+{
+  guint i;
+
+  for (i = 0; i < self->tiles->len; i++)
+    shopno_tasks_tile_set_style (g_ptr_array_index (self->tiles, i), style,
+                                 width * scale, height * scale, scale);
+}
+
+
+
+/* Finds the largest images with which every window fits on the screen */
+static void
+shopno_tasks_preview_layout (ShopnoTasksPreview *self)
+{
+  static const gdouble scales[] = { 1.0, 0.75, 0.5 };
+  gint                 width = 0, height = 0, tile_width, tile_height;
+  guint                i;
+
+  if (self->button == NULL || self->tiles->len == 0
+      || gtk_widget_get_window (gtk_widget_get_toplevel (self->button)) == NULL)
+    return;
+
+  /* All the same size, so that they line up */
+  for (i = 0; i < self->tiles->len; i++)
+    if (shopno_tasks_tile_get_image_size (g_ptr_array_index (self->tiles, i), &tile_width, &tile_height))
+      {
+        width = MAX (width, tile_width);
+        height = MAX (height, tile_height);
+      }
+
+  if (width > 0)
     {
       width = MAX (width, IMAGE_MIN_WIDTH);
-      gtk_widget_get_size_request (self->image, &old_width, &old_height);
-      gtk_widget_set_size_request (self->image, width, height);
-      gtk_widget_queue_draw (self->image);
-
-      return !had_image || width != old_width || height != old_height;
+      for (i = 0; i < G_N_ELEMENTS (scales); i++)
+        {
+          shopno_tasks_preview_set_style (self, SHOPNO_TASKS_TILE_IMAGE, width, height, scales[i]);
+          /* Along the panel */
+          if (shopno_tasks_preview_arrange (self, shopno_tasks_preview_is_beside_panel (self)))
+            break;
+        }
     }
 
-  return had_image;
-}
-
-
-
-static void
-shopno_tasks_preview_update_header (ShopnoTasksPreview *self)
-{
-  gboolean has_image = gtk_widget_get_visible (self->image);
-
-  shopno_tasks_window_set_image (self->window, GTK_IMAGE (self->icon),
-                                 has_image ? ICON_SIZE : ICON_SIZE_NO_IMAGE);
-  gtk_label_set_text (GTK_LABEL (self->title), shopno_tasks_window_get_title (self->window));
-
-  /* Under an image, the title takes the width of that */
-  gtk_label_set_max_width_chars (GTK_LABEL (self->title), has_image ? 1 : TITLE_CHARS_NO_IMAGE);
-}
-
-
-
-static void
-shopno_tasks_preview_window_changed (ShopnoTasksPreview *self)
-{
-  shopno_tasks_preview_update_header (self);
-  shopno_tasks_preview_place (self);
-}
-
-
-
-static void
-shopno_tasks_preview_capture_changed (ShopnoTasksPreview *self)
-{
-  if (shopno_tasks_preview_update_image (self))
-    shopno_tasks_preview_window_changed (self);
-}
-
-
-
-static gboolean
-shopno_tasks_preview_draw_image (GtkWidget          *widget,
-                                 cairo_t            *cr,
-                                 ShopnoTasksPreview *self)
-{
-  cairo_surface_t *surface;
-  gint             width, height;
-
-  if (self->capture == NULL)
-    return GDK_EVENT_PROPAGATE;
-
-  surface = shopno_tasks_capture_get_image (self->capture, &width, &height);
-  if (surface != NULL)
+  /* No images, or too many windows for them */
+  if (width == 0 || i == G_N_ELEMENTS (scales))
     {
-      cairo_set_source_surface (cr, surface,
-                                (gtk_widget_get_allocated_width (widget) - width) / 2,
-                                (gtk_widget_get_allocated_height (widget) - height) / 2);
-      cairo_paint (cr);
+      shopno_tasks_preview_set_style (self,
+                                      self->tiles->len == 1 ? SHOPNO_TASKS_TILE_LARGE_ICON
+                                                            : SHOPNO_TASKS_TILE_LINE,
+                                      0, 0, 1.0);
+      shopno_tasks_preview_arrange (self, TRUE);
     }
 
-  return GDK_EVENT_PROPAGATE;
+  shopno_tasks_preview_place (self);
 }
 
 
@@ -219,24 +274,127 @@ shopno_tasks_preview_cancel (guint *id)
 
 
 
-/* Lets go of the window, without hiding the preview */
+static void
+shopno_tasks_preview_close (ShopnoTasksPreview *self);
+
+static void
+shopno_tasks_preview_tile_activated (ShopnoTasksTile    *tile,
+                                     guint               timestamp,
+                                     ShopnoTasksPreview *self)
+{
+  XfwWindow *window = g_object_ref (shopno_tasks_tile_get_window (tile));
+  GError    *error = NULL;
+
+  shopno_tasks_preview_close (self);
+
+  if (!xfw_window_activate (window, NULL, timestamp, &error))
+    {
+      g_warning ("Could not switch to window \"%s\": %s",
+                 xfw_window_get_name (window), error->message);
+      g_error_free (error);
+    }
+  g_object_unref (window);
+}
+
+
+
+static void
+shopno_tasks_preview_tile_close_clicked (ShopnoTasksTile    *tile,
+                                         guint               timestamp,
+                                         ShopnoTasksPreview *self)
+{
+  XfwWindow *window = g_object_ref (shopno_tasks_tile_get_window (tile));
+  GError    *error = NULL;
+
+  /* With more windows the preview stays, to close another */
+  if (self->tiles->len == 1)
+    shopno_tasks_preview_close (self);
+
+  if (!xfw_window_close (window, timestamp, &error))
+    {
+      g_warning ("Could not close window \"%s\": %s",
+                 xfw_window_get_name (window), error->message);
+      g_error_free (error);
+    }
+  g_object_unref (window);
+}
+
+
+
+/* Makes the tiles match the windows of the button */
+static void
+shopno_tasks_preview_update_windows (ShopnoTasksPreview *self)
+{
+  GPtrArray *windows;
+  GtkWidget *tile;
+  gboolean   changed = FALSE;
+  guint      i, j;
+
+  if (SHOPNO_IS_TASKS_GROUP (self->button))
+    {
+      windows = g_ptr_array_ref (shopno_tasks_group_get_windows (SHOPNO_TASKS_GROUP (self->button)));
+    }
+  else
+    {
+      windows = g_ptr_array_new ();
+      g_ptr_array_add (windows, shopno_tasks_button_get_window (SHOPNO_TASKS_BUTTON (self->button)));
+    }
+
+  for (i = 0; i < windows->len; i++)
+    {
+      XfwWindow *window = g_ptr_array_index (windows, i);
+
+      for (j = i; j < self->tiles->len; j++)
+        if (shopno_tasks_tile_get_window (g_ptr_array_index (self->tiles, j)) == window)
+          break;
+
+      if (j == i && j < self->tiles->len)
+        continue;
+
+      changed = TRUE;
+      if (j < self->tiles->len)
+        {
+          tile = g_ptr_array_steal_index (self->tiles, j);
+        }
+      else
+        {
+          tile = shopno_tasks_tile_new (window);
+          g_signal_connect (tile, "activated",
+                            G_CALLBACK (shopno_tasks_preview_tile_activated), self);
+          g_signal_connect (tile, "close-clicked",
+                            G_CALLBACK (shopno_tasks_preview_tile_close_clicked), self);
+          g_signal_connect_swapped (tile, "resized",
+                                    G_CALLBACK (shopno_tasks_preview_layout), self);
+          gtk_container_add (GTK_CONTAINER (self->grid), tile);
+          gtk_widget_show (tile);
+        }
+      g_ptr_array_insert (self->tiles, i, tile);
+    }
+
+  while (self->tiles->len > windows->len)
+    {
+      changed = TRUE;
+      gtk_widget_destroy (g_ptr_array_steal_index (self->tiles, self->tiles->len - 1));
+    }
+
+  g_ptr_array_unref (windows);
+
+  if (changed)
+    shopno_tasks_preview_layout (self);
+}
+
+
+
+/* Lets go of the windows, without hiding the preview */
 static void
 shopno_tasks_preview_clear (ShopnoTasksPreview *self)
 {
-  if (self->capture != NULL)
-    {
-      g_signal_handlers_disconnect_by_data (self->capture, self);
-      shopno_tasks_capture_set_live (self->capture, FALSE);
-      g_clear_object (&self->capture);
-    }
-
-  if (self->window != NULL)
-    {
-      g_signal_handlers_disconnect_by_data (self->window, self);
-      g_clear_object (&self->window);
-    }
-
+  if (self->button != NULL)
+    g_signal_handlers_disconnect_by_func (self->button, shopno_tasks_preview_update_windows, self);
   self->button = NULL;
+
+  while (self->tiles->len > 0)
+    gtk_widget_destroy (g_ptr_array_steal_index (self->tiles, self->tiles->len - 1));
 }
 
 
@@ -264,7 +422,8 @@ static void
 shopno_tasks_preview_open (ShopnoTasksPreview *self,
                            GtkWidget          *button)
 {
-  GtkWidget *plugin;
+  GtkStyleContext *context = gtk_widget_get_style_context (GTK_WIDGET (self));
+  GtkWidget       *plugin;
 
   shopno_tasks_preview_cancel (&self->open_id);
   shopno_tasks_preview_cancel (&self->close_id);
@@ -276,19 +435,17 @@ shopno_tasks_preview_open (ShopnoTasksPreview *self,
   shopno_tasks_preview_clear (self);
 
   self->button = button;
-  self->window = g_object_ref (shopno_tasks_button_get_window (SHOPNO_TASKS_BUTTON (button)));
-  g_signal_connect_swapped (self->window, "name-changed",
-                            G_CALLBACK (shopno_tasks_preview_window_changed), self);
-  g_signal_connect_swapped (self->window, "icon-changed",
-                            G_CALLBACK (shopno_tasks_preview_window_changed), self);
-
-  self->capture = g_object_ref (shopno_tasks_button_get_capture (SHOPNO_TASKS_BUTTON (button)));
-  shopno_tasks_capture_set_live (self->capture, TRUE);
-  g_signal_connect_swapped (self->capture, "changed",
-                            G_CALLBACK (shopno_tasks_preview_capture_changed), self);
-
-  shopno_tasks_preview_update_image (self);
-  shopno_tasks_preview_window_changed (self);
+  if (SHOPNO_IS_TASKS_GROUP (button))
+    {
+      gtk_style_context_add_class (context, "group");
+      g_signal_connect_swapped (button, "windows-changed",
+                                G_CALLBACK (shopno_tasks_preview_update_windows), self);
+    }
+  else
+    {
+      gtk_style_context_remove_class (context, "group");
+    }
+  shopno_tasks_preview_update_windows (self);
 
   /* The pointer leaves the panel to get to the preview: an autohiding panel
    * stays meanwhile */
@@ -402,7 +559,8 @@ shopno_tasks_preview_button_press (GtkWidget          *button,
 
 
 
-/* The window closed, or its button went away with the workspace */
+/* The window closed, its button went away with the workspace, or the windows
+ * were grouped or no longer are */
 static void
 shopno_tasks_preview_button_unmap (GtkWidget          *button,
                                    ShopnoTasksPreview *self)
@@ -455,62 +613,11 @@ static gboolean
 shopno_tasks_preview_leave_notify_event (GtkWidget        *widget,
                                          GdkEventCrossing *event)
 {
-  /* Not onto the close button */
+  /* Not onto one of the windows */
   if (event->detail != GDK_NOTIFY_INFERIOR)
     shopno_tasks_preview_close_soon (SHOPNO_TASKS_PREVIEW (widget));
 
   return GDK_EVENT_PROPAGATE;
-}
-
-
-
-static gboolean
-shopno_tasks_preview_button_release_event (GtkWidget      *widget,
-                                           GdkEventButton *event)
-{
-  ShopnoTasksPreview *self = SHOPNO_TASKS_PREVIEW (widget);
-  XfwWindow          *window;
-  GError             *error = NULL;
-
-  if (event->button != GDK_BUTTON_PRIMARY || self->window == NULL)
-    return GDK_EVENT_PROPAGATE;
-
-  window = g_object_ref (self->window);
-  shopno_tasks_preview_close (self);
-
-  if (!xfw_window_activate (window, NULL, event->time, &error))
-    {
-      g_warning ("Could not switch to window \"%s\": %s",
-                 xfw_window_get_name (window), error->message);
-      g_error_free (error);
-    }
-  g_object_unref (window);
-
-  return GDK_EVENT_STOP;
-}
-
-
-
-static void
-shopno_tasks_preview_close_clicked (GtkButton          *button,
-                                    ShopnoTasksPreview *self)
-{
-  XfwWindow *window;
-  GError    *error = NULL;
-
-  if (self->window == NULL)
-    return;
-
-  window = g_object_ref (self->window);
-  shopno_tasks_preview_close (self);
-
-  if (!xfw_window_close (window, gtk_get_current_event_time (), &error))
-    {
-      g_warning ("Could not close window \"%s\": %s",
-                 xfw_window_get_name (window), error->message);
-      g_error_free (error);
-    }
-  g_object_unref (window);
 }
 
 
@@ -544,17 +651,27 @@ shopno_tasks_preview_dispose (GObject *object)
 
 
 static void
+shopno_tasks_preview_finalize (GObject *object)
+{
+  g_ptr_array_unref (SHOPNO_TASKS_PREVIEW (object)->tiles);
+
+  G_OBJECT_CLASS (shopno_tasks_preview_parent_class)->finalize (object);
+}
+
+
+
+static void
 shopno_tasks_preview_class_init (ShopnoTasksPreviewClass *klass)
 {
   GObjectClass   *object_class = G_OBJECT_CLASS (klass);
   GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
 
   object_class->dispose = shopno_tasks_preview_dispose;
+  object_class->finalize = shopno_tasks_preview_finalize;
 
   widget_class->draw = shopno_tasks_preview_draw;
   widget_class->enter_notify_event = shopno_tasks_preview_enter_notify_event;
   widget_class->leave_notify_event = shopno_tasks_preview_leave_notify_event;
-  widget_class->button_release_event = shopno_tasks_preview_button_release_event;
   widget_class->composited_changed = shopno_tasks_preview_composited_changed;
 }
 
@@ -564,14 +681,12 @@ static void
 shopno_tasks_preview_init (ShopnoTasksPreview *self)
 {
   GtkWidget *widget = GTK_WIDGET (self);
-  GtkWidget *box, *header, *close;
   GdkVisual *visual;
 
   gtk_window_set_type_hint (GTK_WINDOW (self), GDK_WINDOW_TYPE_HINT_TOOLTIP);
   /* As large as its contents, always */
   gtk_window_set_resizable (GTK_WINDOW (self), FALSE);
-  gtk_widget_add_events (widget, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK
-                                 | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK);
+  gtk_widget_add_events (widget, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
   gtk_style_context_add_class (gtk_widget_get_style_context (widget), "shopno-tasks-preview");
 
   visual = gdk_screen_get_rgba_visual (gtk_widget_get_screen (widget));
@@ -581,34 +696,14 @@ shopno_tasks_preview_init (ShopnoTasksPreview *self)
   /* See shopno_tasks_preview_draw () */
   gtk_widget_set_app_paintable (widget, TRUE);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-  gtk_container_set_border_width (GTK_CONTAINER (box), MARGIN);
-  gtk_container_add (GTK_CONTAINER (self), box);
+  self->tiles = g_ptr_array_new ();
 
-  header = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-  gtk_box_pack_start (GTK_BOX (box), header, FALSE, FALSE, 0);
-
-  self->icon = gtk_image_new ();
-  gtk_box_pack_start (GTK_BOX (header), self->icon, FALSE, FALSE, 0);
-
-  self->title = gtk_label_new (NULL);
-  gtk_label_set_ellipsize (GTK_LABEL (self->title), PANGO_ELLIPSIZE_END);
-  gtk_label_set_xalign (GTK_LABEL (self->title), 0.0);
-  gtk_box_pack_start (GTK_BOX (header), self->title, TRUE, TRUE, 0);
-
-  close = gtk_button_new_from_icon_name ("window-close-symbolic", GTK_ICON_SIZE_MENU);
-  gtk_button_set_relief (GTK_BUTTON (close), GTK_RELIEF_NONE);
-  gtk_widget_set_focus_on_click (close, FALSE);
-  gtk_widget_set_valign (close, GTK_ALIGN_CENTER);
-  atk_object_set_name (gtk_widget_get_accessible (close), _("Close window"));
-  g_signal_connect (close, "clicked", G_CALLBACK (shopno_tasks_preview_close_clicked), self);
-  gtk_box_pack_start (GTK_BOX (header), close, FALSE, FALSE, 0);
-
-  self->image = gtk_drawing_area_new ();
-  g_signal_connect (self->image, "draw", G_CALLBACK (shopno_tasks_preview_draw_image), self);
-  gtk_box_pack_start (GTK_BOX (box), self->image, TRUE, TRUE, 0);
-
-  gtk_widget_show_all (box);
+  self->grid = gtk_grid_new ();
+  gtk_grid_set_row_spacing (GTK_GRID (self->grid), SPACING);
+  gtk_grid_set_column_spacing (GTK_GRID (self->grid), SPACING);
+  gtk_container_set_border_width (GTK_CONTAINER (self->grid), MARGIN);
+  gtk_container_add (GTK_CONTAINER (self), self->grid);
+  gtk_widget_show (self->grid);
 
   self->edge = SHOPNO_TASKS_EDGE_BOTTOM;
 }
@@ -625,10 +720,10 @@ shopno_tasks_preview_new (void)
 
 void
 shopno_tasks_preview_add_button (ShopnoTasksPreview *preview,
-                                 ShopnoTasksButton  *button)
+                                 ShopnoTasksItem    *button)
 {
   g_return_if_fail (SHOPNO_IS_TASKS_PREVIEW (preview));
-  g_return_if_fail (SHOPNO_IS_TASKS_BUTTON (button));
+  g_return_if_fail (SHOPNO_IS_TASKS_ITEM (button));
 
   g_signal_connect_object (button, "enter-notify-event",
                            G_CALLBACK (shopno_tasks_preview_button_enter), preview, 0);
