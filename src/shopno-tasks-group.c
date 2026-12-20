@@ -31,6 +31,14 @@ struct _ShopnoTasksGroup
   GPtrArray       *windows;
 };
 
+enum
+{
+  WINDOWS_CHANGED,
+  N_SIGNALS
+};
+
+static guint signals[N_SIGNALS];
+
 G_DEFINE_FINAL_TYPE (ShopnoTasksGroup, shopno_tasks_group, SHOPNO_TYPE_TASKS_ITEM)
 
 
@@ -351,6 +359,9 @@ shopno_tasks_group_class_init (ShopnoTasksGroupClass *klass)
   widget_class->scroll_event = shopno_tasks_group_scroll_event;
 
   SHOPNO_TASKS_ITEM_CLASS (klass)->update_icon = shopno_tasks_group_update_icon;
+
+  signals[WINDOWS_CHANGED] = g_signal_new ("windows-changed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                           0, NULL, NULL, NULL, G_TYPE_NONE, 0);
 }
 
 
@@ -396,8 +407,7 @@ void
 shopno_tasks_group_set_windows (ShopnoTasksGroup *group,
                                 GPtrArray        *windows)
 {
-  gchar *tooltip;
-  guint  i;
+  guint i;
 
   g_return_if_fail (SHOPNO_IS_TASKS_GROUP (group));
 
@@ -415,11 +425,7 @@ shopno_tasks_group_set_windows (ShopnoTasksGroup *group,
   shopno_tasks_item_update_icon (SHOPNO_TASKS_ITEM (group));
   shopno_tasks_group_update_state (group);
 
-  /* Translators: the name of an application, and how many windows it has */
-  tooltip = g_strdup_printf (ngettext ("%s: %u window", "%s: %u windows", windows->len),
-                             shopno_tasks_app_get_name (group->app), windows->len);
-  gtk_widget_set_tooltip_text (GTK_WIDGET (group), tooltip);
-  g_free (tooltip);
+  g_signal_emit (group, signals[WINDOWS_CHANGED], 0);
 }
 
 

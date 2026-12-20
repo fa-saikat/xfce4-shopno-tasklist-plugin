@@ -17,7 +17,7 @@
 
 #include <gtk/gtk.h>
 
-#include "shopno-tasks-button.h"
+#include "shopno-tasks-item.h"
 #include "shopno-tasks-list.h"
 
 G_BEGIN_DECLS
@@ -26,12 +26,13 @@ G_BEGIN_DECLS
 G_DECLARE_FINAL_TYPE (ShopnoTasksPreview, shopno_tasks_preview, SHOPNO, TASKS_PREVIEW, GtkWindow)
 
 /* The popup that shows a live image of a window while the pointer is over
- * its button. A list has one, which moves from button to button. */
+ * its button, or of all the windows of a group. A list has one, which moves
+ * from button to button. */
 GtkWidget *shopno_tasks_preview_new        (void);
 
-/* Shows the preview for BUTTON when the pointer rests on it */
+/* Shows the preview for BUTTON, a window button or a group, when the pointer rests on it */
 void       shopno_tasks_preview_add_button (ShopnoTasksPreview *preview,
-                                            ShopnoTasksButton  *button);
+                                            ShopnoTasksItem    *button);
 
 /* The preview opens on the side of the panel away from its edge */
 void       shopno_tasks_preview_set_edge   (ShopnoTasksPreview *preview,

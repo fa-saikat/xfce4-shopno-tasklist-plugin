@@ -202,6 +202,7 @@ shopno_tasks_list_update_groups (ShopnoTasksList *self)
           shopno_tasks_list_setup_item (self, group);
           g_signal_connect (group, "middle-clicked",
                             G_CALLBACK (shopno_tasks_list_middle_clicked), self);
+          shopno_tasks_preview_add_button (SHOPNO_TASKS_PREVIEW (self->preview), group);
           gtk_widget_set_parent (group, GTK_WIDGET (self));
           /* The layout shows it */
           gtk_widget_set_child_visible (group, FALSE);
@@ -496,7 +497,7 @@ shopno_tasks_list_add_window (ShopnoTasksList *self,
   g_hash_table_insert (self->buttons, window, button);
   shopno_tasks_list_setup_item (self, SHOPNO_TASKS_ITEM (button));
   gtk_container_add (GTK_CONTAINER (self), button);
-  shopno_tasks_preview_add_button (SHOPNO_TASKS_PREVIEW (self->preview), SHOPNO_TASKS_BUTTON (button));
+  shopno_tasks_preview_add_button (SHOPNO_TASKS_PREVIEW (self->preview), SHOPNO_TASKS_ITEM (button));
 
   g_signal_connect (window, "workspace-changed",
                     G_CALLBACK (shopno_tasks_list_window_changed), self);

@@ -25,7 +25,9 @@ G_BEGIN_DECLS
 #define SHOPNO_TYPE_TASKS_GROUP (shopno_tasks_group_get_type ())
 G_DECLARE_FINAL_TYPE (ShopnoTasksGroup, shopno_tasks_group, SHOPNO, TASKS_GROUP, ShopnoTasksItem)
 
-/* One button on the panel for several windows of an application */
+/* One button on the panel for several windows of an application.
+ *
+ * Signals: "windows-changed", after shopno_tasks_group_set_windows (). */
 GtkWidget      *shopno_tasks_group_new         (ShopnoTasksApp   *app);
 
 ShopnoTasksApp *shopno_tasks_group_get_app     (ShopnoTasksGroup *group);

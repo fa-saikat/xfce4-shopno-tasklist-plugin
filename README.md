@@ -40,13 +40,15 @@ another workspace, close and more.
 
 **Live previews.** Rest the pointer on a button to see its window, live.
 Click the preview to switch to the window, or close the window from there. A
+group shows all of its windows side by side. A
 minimized window shows what it last looked like. Previews cost nothing while
 none is open. They need a compositor, such as the one built into Xfce's
 window manager; without one you get a larger icon and the full title.
 
 **Grouping.** When the panel is full, the windows of an application share one
 button that shows how many there are. You can also have that always, or never.
-Click a group to pick a window, or scroll over it to go through them.
+Point at a group to see its windows, click it to pick one from a list, or
+scroll over it to go through them.
 Right-click it to open a new window, to minimize, restore or close them all,
 or for the menu of each window. Web applications from Chromium-based browsers
 get a group of their own.

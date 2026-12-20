@@ -38,6 +38,7 @@ shopno_tasks_core = static_library(
     'shopno-tasks-preview.c',
     'shopno-tasks-settings.c',
     'shopno-tasks-style.c',
+    'shopno-tasks-tile.c',
     'shopno-tasks-window-menu.c',
     resources,
   ],
