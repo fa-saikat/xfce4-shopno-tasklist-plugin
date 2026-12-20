@@ -24,8 +24,9 @@
 #define OPEN_DELAY 400
 #define CLOSE_DELAY 250
 
-/* Between the panel and the preview */
-#define GAP 6
+/* Between the preview and the panel, and the edges of the screen: the same
+ * as for the flyouts of the other Shopno plugins */
+#define GAP 12
 
 /* Around the contents: windows take no padding from CSS */
 #define MARGIN 8
@@ -110,8 +111,8 @@ shopno_tasks_preview_place (ShopnoTasksPreview *self)
 
   monitor = gdk_display_get_monitor_at_window (gtk_widget_get_display (self->button), panel);
   gdk_monitor_get_geometry (monitor, &area);
-  x = MAX (area.x, MIN (x, area.x + area.width - size.width));
-  y = MAX (area.y, MIN (y, area.y + area.height - size.height));
+  x = MAX (area.x + GAP, MIN (x, area.x + area.width - size.width - GAP));
+  y = MAX (area.y + GAP, MIN (y, area.y + area.height - size.height - GAP));
 
   gtk_window_move (GTK_WINDOW (self), x, y);
 }
