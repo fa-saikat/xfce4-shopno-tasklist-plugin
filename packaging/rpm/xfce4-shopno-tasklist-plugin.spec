@@ -56,11 +56,15 @@ room they shrink evenly, and the windows of an application share one button.
 %{_datadir}/icons/hicolor/scalable/apps/shopno-tasklist.svg
 
 %changelog
-* Fri Dec 18 2026 FA Saikat <fahimabrar.saikat@gmail.com> - 0.1.0-1
+* Sun Dec 20 2026 FA Saikat <fahimabrar.saikat@gmail.com> - 0.1.0-1
 - Initial release
 - A button for each window on the current workspace, with its icon, or its
   icon and title
 - Click to switch to a window or minimize the one in front; right-click for
   the window menu
-- Follows the panel's orientation, size, deskbar mode and theme, and shrinks
-  the buttons evenly when the panel runs out of room
+- Live previews of windows when pointing at a button
+- Groups the windows of an application on one button: when the panel is full,
+  always or never
+- Follows the panel's orientation, size, rows, deskbar mode and theme. Buttons
+  shrink evenly when the panel runs out of room, and windows that still do not
+  fit go in a menu

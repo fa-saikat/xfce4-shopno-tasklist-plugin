@@ -5,7 +5,11 @@ xfce4-shopno-tasklist-plugin (0.1.0-1) unstable; urgency=medium
     its icon and title.
   * Click to switch to a window or minimize the one in front; right-click
     for the window menu.
-  * Follows the panel's orientation, size, deskbar mode and theme, and
-    shrinks the buttons evenly when the panel runs out of room.
+  * Live previews of windows when pointing at a button.
+  * Groups the windows of an application on one button: when the panel is
+    full, always or never.
+  * Follows the panel's orientation, size, rows, deskbar mode and theme.
+    Buttons shrink evenly when the panel runs out of room, and windows that
+    still do not fit go in a menu.
 
- -- FA Saikat <fahimabrar.saikat@gmail.com>  Fri, 18 Dec 2026 12:00:00 +0600
+ -- FA Saikat <fahimabrar.saikat@gmail.com>  Sun, 20 Dec 2026 12:00:00 +0600
