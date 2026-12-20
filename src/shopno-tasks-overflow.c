@@ -272,6 +272,24 @@ shopno_tasks_overflow_new (void)
 
 
 
+static gboolean
+shopno_tasks_overflow_lists (ShopnoTasksOverflow *self,
+                             GPtrArray           *windows)
+{
+  guint i;
+
+  if (windows->len != self->windows->len)
+    return FALSE;
+
+  for (i = 0; i < windows->len; i++)
+    if (g_ptr_array_index (windows, i) != g_ptr_array_index (self->windows, i))
+      return FALSE;
+
+  return TRUE;
+}
+
+
+
 void
 shopno_tasks_overflow_set_windows (ShopnoTasksOverflow *overflow,
                                    GPtrArray           *windows)
@@ -283,35 +301,28 @@ shopno_tasks_overflow_set_windows (ShopnoTasksOverflow *overflow,
 
   g_return_if_fail (SHOPNO_IS_TASKS_OVERFLOW (overflow));
 
-  /* Unchanged: the usual case, as this runs on every layout */
-  if (windows->len == overflow->windows->len)
-    {
-      for (i = 0; i < windows->len; i++)
-        if (g_ptr_array_index (windows, i) != g_ptr_array_index (overflow->windows, i))
-          break;
-      if (i == windows->len)
-        return;
-    }
+  /* A hidden window that asks for attention still gets seen. That can
+   * change while the list of windows stays the same. */
+  for (i = 0; i < windows->len && !urgent; i++)
+    urgent = xfw_window_is_urgent (g_ptr_array_index (windows, i));
 
-  g_ptr_array_set_size (overflow->windows, 0);
-  for (i = 0; i < windows->len; i++)
-    {
-      XfwWindow *window = g_ptr_array_index (windows, i);
-
-      g_ptr_array_add (overflow->windows, g_object_ref (window));
-      urgent = urgent || xfw_window_is_urgent (window);
-    }
-
-  tooltip = g_strdup_printf (ngettext ("%u more window", "%u more windows", windows->len), windows->len);
-  gtk_widget_set_tooltip_text (GTK_WIDGET (overflow), tooltip);
-  g_free (tooltip);
-
-  /* A hidden window that asks for attention still gets seen */
   context = gtk_widget_get_style_context (GTK_WIDGET (overflow));
   if (urgent)
     gtk_style_context_add_class (context, "urgent");
   else
     gtk_style_context_remove_class (context, "urgent");
+
+  /* The usual case, as this runs on every layout */
+  if (shopno_tasks_overflow_lists (overflow, windows))
+    return;
+
+  g_ptr_array_set_size (overflow->windows, 0);
+  for (i = 0; i < windows->len; i++)
+    g_ptr_array_add (overflow->windows, g_object_ref (g_ptr_array_index (windows, i)));
+
+  tooltip = g_strdup_printf (ngettext ("%u more window", "%u more windows", windows->len), windows->len);
+  gtk_widget_set_tooltip_text (GTK_WIDGET (overflow), tooltip);
+  g_free (tooltip);
 }
 
 
