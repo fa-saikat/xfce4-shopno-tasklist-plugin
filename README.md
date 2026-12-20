@@ -16,8 +16,8 @@ window, like Xfce's own **Window Buttons**, with a cleaner look.
 <a href="#limitations">Limitations</a>
 
 > [!NOTE]
-> Shopno Tasks is at an early stage. The basics work;
-> progress on buttons, drag to reorder and more are on the way. Please
+> Shopno Tasks is still young. The basics are in place; progress on buttons,
+> drag to reorder and more are on the way. Please
 > [report problems](https://github.com/fa-saikat/xfce4-shopno-tasklist-plugin/issues/new/choose).
 
 ## Why this exists
@@ -76,7 +76,7 @@ Wayland is not supported yet.
 ## Installing
 
 Download the package for your distribution from the
-[latest release](https://github.com/fa-saikat/xfce4-shopno-tasklist-plugin/releases/latest),
+[releases page](https://github.com/fa-saikat/xfce4-shopno-tasklist-plugin/releases),
 then install it:
 
 | Distribution                       | File               | Install with                                                    |
@@ -146,8 +146,6 @@ distribution), otherwise the panel will not find the plugin.
 ## Limitations
 
 - X11 only for now.
-- When there are more windows than fit even as icons, the last ones are
-  cut off.
 - Shopno Tasks runs inside the panel process, like Xfce's own Window
   Buttons: the panel only lets a plugin share its free room that way.
 
