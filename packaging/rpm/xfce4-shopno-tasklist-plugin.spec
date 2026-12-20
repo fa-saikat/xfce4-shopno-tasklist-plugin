@@ -33,8 +33,8 @@ window, like Xfce's own Window Buttons, with a cleaner look.
 Buttons show icons only, or icons and titles. Click a button to switch to
 its window, or to minimize the window in front; right-click it for the
 window menu. Point at a button for a live preview of its window. The buttons
-follow the panel's orientation, size and GTK theme, and shrink evenly when the
-panel runs out of room.
+follow the panel's orientation, size and GTK theme. When the panel runs out of
+room they shrink evenly, and the windows of an application share one button.
 
 %prep
 %autosetup

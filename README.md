@@ -16,8 +16,8 @@ window, like Xfce's own **Window Buttons**, with a cleaner look.
 <a href="#limitations">Limitations</a>
 
 > [!NOTE]
-> Shopno Tasks is at an early stage. The basics work; window
-> grouping and more are on the way. Please
+> Shopno Tasks is at an early stage. The basics work;
+> progress on buttons, drag to reorder and more are on the way. Please
 > [report problems](https://github.com/fa-saikat/xfce4-shopno-tasklist-plugin/issues/new/choose).
 
 ## Why this exists
@@ -44,6 +44,13 @@ minimized window shows what it last looked like. Previews cost nothing while
 none is open. They need a compositor, such as the one built into Xfce's
 window manager; without one you get a larger icon and the full title.
 
+**Grouping.** When the panel is full, the windows of an application share one
+button that shows how many there are. You can also have that always, or never.
+Click a group to pick a window, or scroll over it to go through them.
+Right-click it to open a new window, to minimize, restore or close them all,
+or for the menu of each window. Web applications from Chromium-based browsers
+get a group of their own.
+
 **Two styles.** Icons only, or icons and titles. Titled buttons all have the
 same width, so they do not jump about as titles change.
 
@@ -51,10 +58,11 @@ same width, so they do not jump about as titles change.
 mode, and follows the panel's size and your GTK and icon theme. The active
 window is marked on the side facing the screen edge. Minimized windows are
 dimmed, and windows that ask for attention are highlighted. When the panel
-runs out of room, the buttons shrink evenly, down to their icons. Windows that still do
-not fit go in a menu at the end.
+runs out of room, the buttons shrink evenly, down to their icons, and are then
+grouped. What still does not fit goes in a menu at the end.
 
-**Properties.** Choose icons only or icons and titles.
+**Properties.** Choose icons only or icons and titles, when to group windows,
+and what a middle-click does: nothing, close the window, or open a new one.
 
 ## Requirements
 

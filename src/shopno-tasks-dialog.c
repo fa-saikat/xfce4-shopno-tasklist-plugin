@@ -32,14 +32,45 @@ shopno_tasks_dialog_response (GtkWidget *dialog,
 
 
 
+/* A labelled choice, kept in step with a setting that is the number of the
+ * chosen entry */
+static void
+shopno_tasks_dialog_add_combo (GtkWidget           *grid,
+                               gint                 row,
+                               const gchar         *text,
+                               const gchar *const  *choices,
+                               ShopnoTasksSettings *settings,
+                               const gchar         *property)
+{
+  GtkWidget *label, *combo;
+
+  label = gtk_label_new_with_mnemonic (text);
+  gtk_label_set_xalign (GTK_LABEL (label), 0.0);
+  gtk_grid_attach (GTK_GRID (grid), label, 0, row, 1, 1);
+
+  combo = gtk_combo_box_text_new ();
+  for (; *choices != NULL; choices++)
+    gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), *choices);
+  gtk_widget_set_hexpand (combo, TRUE);
+  gtk_label_set_mnemonic_widget (GTK_LABEL (label), combo);
+  gtk_grid_attach (GTK_GRID (grid), combo, 1, row, 1, 1);
+  g_object_bind_property (settings, property, combo, "active", BINDING_FLAGS);
+}
+
+
+
 GtkWidget *
 shopno_tasks_dialog_new (GtkWindow           *parent,
                          ShopnoTasksSettings *settings)
 {
-  GtkWidget *dialog;
-  GtkWidget *grid;
-  GtkWidget *label;
-  GtkWidget *combo;
+  /* In the order of the enums in shopno-tasks-settings.h */
+  const gchar *const button_modes[] = { _("Icons"), _("Icons and titles"), NULL };
+  const gchar *const groupings[] = { _("Never"), _("When the panel is full"), _("Always"), NULL };
+  const gchar *const middle_clicks[] = { _("Does nothing"), _("Closes the window, or the whole group"),
+                                         _("Opens a new window"), NULL };
+  GtkWidget         *dialog;
+  GtkWidget         *grid;
+  GtkWidget         *label;
 
   g_return_val_if_fail (SHOPNO_IS_TASKS_SETTINGS (settings), NULL);
 
@@ -57,24 +88,16 @@ shopno_tasks_dialog_new (GtkWindow           *parent,
   gtk_container_set_border_width (GTK_CONTAINER (grid), 12);
   gtk_box_pack_start (GTK_BOX (gtk_dialog_get_content_area (GTK_DIALOG (dialog))), grid, TRUE, TRUE, 0);
 
-  label = gtk_label_new_with_mnemonic (_("_Buttons show:"));
-  gtk_label_set_xalign (GTK_LABEL (label), 0.0);
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 0, 1, 1);
-
-  /* In the order of ShopnoTasksButtonMode */
-  combo = gtk_combo_box_text_new ();
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), _("Icons"));
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), _("Icons and titles"));
-  gtk_widget_set_hexpand (combo, TRUE);
-  gtk_label_set_mnemonic_widget (GTK_LABEL (label), combo);
-  gtk_grid_attach (GTK_GRID (grid), combo, 1, 0, 1, 1);
-  g_object_bind_property (settings, "button-mode", combo, "active", BINDING_FLAGS);
+  shopno_tasks_dialog_add_combo (grid, 0, _("_Buttons show:"), button_modes, settings, "button-mode");
 
   label = gtk_label_new (_("Titles are not shown on a vertical panel."));
   gtk_label_set_xalign (GTK_LABEL (label), 0.0);
   gtk_label_set_line_wrap (GTK_LABEL (label), TRUE);
   gtk_style_context_add_class (gtk_widget_get_style_context (label), "dim-label");
   gtk_grid_attach (GTK_GRID (grid), label, 0, 1, 2, 1);
+
+  shopno_tasks_dialog_add_combo (grid, 2, _("_Group windows by application:"), groupings, settings, "grouping");
+  shopno_tasks_dialog_add_combo (grid, 3, _("_Middle-click:"), middle_clicks, settings, "middle-click");
 
   gtk_widget_show_all (grid);
 

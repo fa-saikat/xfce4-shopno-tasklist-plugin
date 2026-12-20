@@ -23,6 +23,7 @@ localedir = prefix / get_option('localedir')
 
 # Xfce 4.20: the panel's own Window Buttons moved to libxfce4windowing
 glib = dependency('glib-2.0', version: '>= 2.72.0')
+gio_unix = dependency('gio-unix-2.0', version: '>= 2.72.0')
 gtk = dependency('gtk+-3.0', version: '>= 3.24.0')
 libxfce4panel = dependency('libxfce4panel-2.0', version: '>= 4.20.0')
 libxfce4ui = dependency('libxfce4ui-2', version: '>= 4.20.0')

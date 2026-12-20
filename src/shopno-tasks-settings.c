@@ -20,6 +20,8 @@ enum
 {
   PROP_0,
   PROP_BUTTON_MODE,
+  PROP_GROUPING,
+  PROP_MIDDLE_CLICK,
   N_PROPERTIES
 };
 
@@ -27,7 +29,9 @@ struct _ShopnoTasksSettings
 {
   GObject __parent__;
 
-  ShopnoTasksButtonMode button_mode;
+  ShopnoTasksButtonMode  button_mode;
+  ShopnoTasksGrouping    grouping;
+  ShopnoTasksMiddleClick middle_click;
 };
 
 static GParamSpec *properties[N_PROPERTIES];
@@ -50,6 +54,14 @@ shopno_tasks_settings_get_property (GObject    *object,
       g_value_set_uint (value, self->button_mode);
       break;
 
+    case PROP_GROUPING:
+      g_value_set_uint (value, self->grouping);
+      break;
+
+    case PROP_MIDDLE_CLICK:
+      g_value_set_uint (value, self->middle_click);
+      break;
+
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
       break;
@@ -65,15 +77,33 @@ shopno_tasks_settings_set_property (GObject      *object,
                                     GParamSpec   *pspec)
 {
   ShopnoTasksSettings *self = SHOPNO_TASKS_SETTINGS (object);
-  guint                mode;
+  guint                number;
 
   switch (prop_id)
     {
     case PROP_BUTTON_MODE:
-      mode = g_value_get_uint (value);
-      if (mode != self->button_mode)
+      number = g_value_get_uint (value);
+      if (number != self->button_mode)
         {
-          self->button_mode = mode;
+          self->button_mode = number;
+          g_object_notify_by_pspec (object, pspec);
+        }
+      break;
+
+    case PROP_GROUPING:
+      number = g_value_get_uint (value);
+      if (number != self->grouping)
+        {
+          self->grouping = number;
+          g_object_notify_by_pspec (object, pspec);
+        }
+      break;
+
+    case PROP_MIDDLE_CLICK:
+      number = g_value_get_uint (value);
+      if (number != self->middle_click)
+        {
+          self->middle_click = number;
           g_object_notify_by_pspec (object, pspec);
         }
       break;
@@ -100,6 +130,18 @@ shopno_tasks_settings_class_init (ShopnoTasksSettingsClass *klass)
                        SHOPNO_TASKS_BUTTON_MODE_ICON_TITLE,
                        G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
+  properties[PROP_GROUPING] =
+    g_param_spec_uint ("grouping", NULL, NULL,
+                       0, SHOPNO_TASKS_N_GROUPINGS - 1,
+                       SHOPNO_TASKS_GROUPING_WHEN_FULL,
+                       G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+
+  properties[PROP_MIDDLE_CLICK] =
+    g_param_spec_uint ("middle-click", NULL, NULL,
+                       0, SHOPNO_TASKS_N_MIDDLE_CLICKS - 1,
+                       SHOPNO_TASKS_MIDDLE_CLICK_NOTHING,
+                       G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+
   g_object_class_install_properties (object_class, N_PROPERTIES, properties);
 }
 
@@ -109,6 +151,8 @@ static void
 shopno_tasks_settings_init (ShopnoTasksSettings *self)
 {
   self->button_mode = SHOPNO_TASKS_BUTTON_MODE_ICON_TITLE;
+  self->grouping = SHOPNO_TASKS_GROUPING_WHEN_FULL;
+  self->middle_click = SHOPNO_TASKS_MIDDLE_CLICK_NOTHING;
 }
 
 
@@ -127,4 +171,24 @@ shopno_tasks_settings_get_button_mode (ShopnoTasksSettings *settings)
   g_return_val_if_fail (SHOPNO_IS_TASKS_SETTINGS (settings), SHOPNO_TASKS_BUTTON_MODE_ICON_TITLE);
 
   return settings->button_mode;
+}
+
+
+
+ShopnoTasksGrouping
+shopno_tasks_settings_get_grouping (ShopnoTasksSettings *settings)
+{
+  g_return_val_if_fail (SHOPNO_IS_TASKS_SETTINGS (settings), SHOPNO_TASKS_GROUPING_WHEN_FULL);
+
+  return settings->grouping;
+}
+
+
+
+ShopnoTasksMiddleClick
+shopno_tasks_settings_get_middle_click (ShopnoTasksSettings *settings)
+{
+  g_return_val_if_fail (SHOPNO_IS_TASKS_SETTINGS (settings), SHOPNO_TASKS_MIDDLE_CLICK_NOTHING);
+
+  return settings->middle_click;
 }
