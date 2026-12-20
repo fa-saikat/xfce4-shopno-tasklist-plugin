@@ -126,6 +126,15 @@ shopno_tasks_preview_place (ShopnoTasksPreview *self)
   y = MAX (area.y + GAP, MIN (y, area.y + area.height - size.height - GAP));
 
   gtk_window_move (GTK_WINDOW (self), x, y);
+
+  /* When a window opens, GTK only sends it to a new position if that is not
+   * where it last opened, and forgets that it was moved since. So move it
+   * here, before it opens. */
+  if (!gtk_widget_get_mapped (GTK_WIDGET (self)))
+    {
+      gtk_widget_realize (GTK_WIDGET (self));
+      gdk_window_move (gtk_widget_get_window (GTK_WIDGET (self)), x, y);
+    }
 }
 
 
