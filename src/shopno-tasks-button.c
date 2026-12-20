@@ -180,6 +180,12 @@ shopno_tasks_popup_menu (GtkWidget *anchor,
   /* The panel places the menu and keeps an autohiding panel up meanwhile;
    * the preview tool has no panel */
   plugin = gtk_widget_get_ancestor (anchor, XFCE_TYPE_PANEL_PLUGIN);
+
+  /* GTK destroys the menu of a widget that goes away without closing it
+   * first, and the menu would keep its hold on the pointer. The button goes
+   * away when its window closes. */
+  g_signal_connect_object (anchor, "unrealize", G_CALLBACK (gtk_menu_shell_cancel), menu, G_CONNECT_SWAPPED);
+
   if (plugin != NULL)
     xfce_panel_plugin_popup_menu (XFCE_PANEL_PLUGIN (plugin), GTK_MENU (menu), anchor, event);
   else
