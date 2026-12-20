@@ -28,7 +28,8 @@ struct _ShopnoTasksButton
 {
   GtkToggleButton  __parent__;
 
-  XfwWindow       *window;
+  XfwWindow          *window;
+  ShopnoTasksCapture *capture;
 
   GtkWidget       *box;
   GtkWidget       *icon;
@@ -46,28 +47,49 @@ G_DEFINE_FINAL_TYPE (ShopnoTasksButton, shopno_tasks_button, GTK_TYPE_TOGGLE_BUT
 
 
 
-static void
-shopno_tasks_button_update_icon (ShopnoTasksButton *self)
+const gchar *
+shopno_tasks_window_get_title (XfwWindow *window)
 {
-  gint             scale = gtk_widget_get_scale_factor (GTK_WIDGET (self));
+  const gchar *name = xfw_window_get_name (window);
+
+  if (name == NULL || *name == '\0')
+    return _("Untitled window");
+
+  return name;
+}
+
+
+
+void
+shopno_tasks_window_set_image (XfwWindow *window,
+                               GtkImage  *image,
+                               gint       size)
+{
+  gint             scale = gtk_widget_get_scale_factor (GTK_WIDGET (image));
   GdkPixbuf       *pixbuf;
   cairo_surface_t *surface;
 
-  if (self->icon_size <= 0)
-    return;
-
   /* Owned by the window */
-  pixbuf = xfw_window_get_icon (self->window, self->icon_size, scale);
+  pixbuf = xfw_window_get_icon (window, size, scale);
   if (pixbuf == NULL)
     {
-      gtk_image_set_from_icon_name (GTK_IMAGE (self->icon), "application-x-executable", GTK_ICON_SIZE_BUTTON);
-      gtk_image_set_pixel_size (GTK_IMAGE (self->icon), self->icon_size);
+      gtk_image_set_from_icon_name (image, "application-x-executable", GTK_ICON_SIZE_BUTTON);
+      gtk_image_set_pixel_size (image, size);
       return;
     }
 
   surface = gdk_cairo_surface_create_from_pixbuf (pixbuf, scale, NULL);
-  gtk_image_set_from_surface (GTK_IMAGE (self->icon), surface);
+  gtk_image_set_from_surface (image, surface);
   cairo_surface_destroy (surface);
+}
+
+
+
+static void
+shopno_tasks_button_update_icon (ShopnoTasksButton *self)
+{
+  if (self->icon_size > 0)
+    shopno_tasks_window_set_image (self->window, GTK_IMAGE (self->icon), self->icon_size);
 }
 
 
@@ -75,13 +97,13 @@ shopno_tasks_button_update_icon (ShopnoTasksButton *self)
 static void
 shopno_tasks_button_update_name (ShopnoTasksButton *self)
 {
-  const gchar *name = xfw_window_get_name (self->window);
+  const gchar *title = shopno_tasks_window_get_title (self->window);
 
-  if (name == NULL || *name == '\0')
-    name = _("Untitled window");
+  gtk_label_set_text (GTK_LABEL (self->title), title);
 
-  gtk_label_set_text (GTK_LABEL (self->title), name);
-  gtk_widget_set_tooltip_text (GTK_WIDGET (self), name);
+  /* The preview shows the title on screen; this is for screen readers, as
+   * the button may show an icon only */
+  atk_object_set_name (gtk_widget_get_accessible (GTK_WIDGET (self)), title);
 }
 
 
@@ -362,6 +384,7 @@ shopno_tasks_button_dispose (GObject *object)
       g_signal_handlers_disconnect_by_data (self->window, self);
       g_clear_object (&self->window);
     }
+  g_clear_object (&self->capture);
 
   G_OBJECT_CLASS (shopno_tasks_button_parent_class)->dispose (object);
 }
@@ -432,6 +455,7 @@ shopno_tasks_button_new (XfwWindow *window)
 
   self = g_object_new (SHOPNO_TYPE_TASKS_BUTTON, NULL);
   self->window = g_object_ref (window);
+  self->capture = shopno_tasks_capture_get (window);
 
   g_signal_connect_swapped (window, "name-changed",
                             G_CALLBACK (shopno_tasks_button_update_name), self);
@@ -454,6 +478,16 @@ shopno_tasks_button_get_window (ShopnoTasksButton *button)
   g_return_val_if_fail (SHOPNO_IS_TASKS_BUTTON (button), NULL);
 
   return button->window;
+}
+
+
+
+ShopnoTasksCapture *
+shopno_tasks_button_get_capture (ShopnoTasksButton *button)
+{
+  g_return_val_if_fail (SHOPNO_IS_TASKS_BUTTON (button), NULL);
+
+  return button->capture;
 }
 
 

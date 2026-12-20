@@ -19,6 +19,7 @@
 #include "shopno-tasks-button.h"
 #include "shopno-tasks-list.h"
 #include "shopno-tasks-overflow.h"
+#include "shopno-tasks-preview.h"
 
 /* Titled buttons on a thick horizontal panel go in extra rows, so that no
  * row is taller than this */
@@ -47,6 +48,9 @@ struct _ShopnoTasksList
    * last place of a full panel; and whether it is shown */
   GtkWidget           *overflow;
   gboolean             overflowing;
+
+  /* Shows the window of the button under the pointer */
+  GtkWidget           *preview;
 
   /* XfwWindow → ShopnoTasksButton, for every window that can have a
    * button, shown or not */
@@ -325,6 +329,7 @@ shopno_tasks_list_add_window (ShopnoTasksList *self,
   g_hash_table_insert (self->buttons, window, button);
   shopno_tasks_list_setup_button (self, SHOPNO_TASKS_BUTTON (button));
   gtk_container_add (GTK_CONTAINER (self), button);
+  shopno_tasks_preview_add_button (SHOPNO_TASKS_PREVIEW (self->preview), SHOPNO_TASKS_BUTTON (button));
 
   g_signal_connect (window, "workspace-changed",
                     G_CALLBACK (shopno_tasks_list_window_changed), self);
@@ -793,6 +798,7 @@ shopno_tasks_list_dispose (GObject *object)
     }
 
   g_clear_pointer (&self->buttons, g_hash_table_destroy);
+  g_clear_pointer (&self->preview, gtk_widget_destroy);
 
   if (self->overflow != NULL)
     {
@@ -835,6 +841,8 @@ shopno_tasks_list_init (ShopnoTasksList *self)
 
   /* Owned by the list; the table only points at them */
   self->buttons = g_hash_table_new (g_direct_hash, g_direct_equal);
+
+  self->preview = shopno_tasks_preview_new ();
 
   self->overflow = shopno_tasks_overflow_new ();
   gtk_widget_set_parent (self->overflow, GTK_WIDGET (self));
@@ -926,4 +934,5 @@ shopno_tasks_list_set_edge (ShopnoTasksList *list,
   list->edge = edge;
 
   shopno_tasks_overflow_set_edge (SHOPNO_TASKS_OVERFLOW (list->overflow), edge);
+  shopno_tasks_preview_set_edge (SHOPNO_TASKS_PREVIEW (list->preview), edge);
 }

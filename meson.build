@@ -31,6 +31,14 @@ libxfconf = dependency('libxfconf-0', version: '>= 4.20.0')
 libxfce4windowing = dependency('libxfce4windowing-0', version: '>= 4.20.0')
 libxfce4windowingui = dependency('libxfce4windowingui-0', version: '>= 4.20.0')
 
+# Window previews
+libxfce4windowing_x11 = dependency('libxfce4windowing-x11-0', version: '>= 4.20.0')
+gtk_x11 = dependency('gtk+-x11-3.0', version: '>= 3.24.0')
+cairo_xlib = dependency('cairo-xlib')
+x11 = dependency('x11')
+xcomposite = dependency('xcomposite', version: '>= 0.2')
+xdamage = dependency('xdamage')
+
 conf = configuration_data()
 conf.set_quoted('GETTEXT_PACKAGE', gettext_package)
 conf.set_quoted('PACKAGE_LOCALE_DIR', localedir)

@@ -10,14 +10,19 @@ Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 BuildRequires:  gcc
 BuildRequires:  gettext
 BuildRequires:  meson
+BuildRequires:  pkgconfig(cairo-xlib)
 BuildRequires:  pkgconfig(glib-2.0)
 BuildRequires:  pkgconfig(gtk+-3.0)
 BuildRequires:  pkgconfig(libxfce4panel-2.0)
 BuildRequires:  pkgconfig(libxfce4ui-2)
 BuildRequires:  pkgconfig(libxfce4util-1.0)
 BuildRequires:  pkgconfig(libxfce4windowing-0)
+BuildRequires:  pkgconfig(libxfce4windowing-x11-0)
 BuildRequires:  pkgconfig(libxfce4windowingui-0)
 BuildRequires:  pkgconfig(libxfconf-0)
+BuildRequires:  pkgconfig(x11)
+BuildRequires:  pkgconfig(xcomposite)
+BuildRequires:  pkgconfig(xdamage)
 
 Requires:       xfce4-panel >= 4.20
 
@@ -27,8 +32,9 @@ window, like Xfce's own Window Buttons, with a cleaner look.
 
 Buttons show icons only, or icons and titles. Click a button to switch to
 its window, or to minimize the window in front; right-click it for the
-window menu. The buttons follow the panel's orientation, size and GTK theme,
-and shrink evenly when the panel runs out of room.
+window menu. Point at a button for a live preview of its window. The buttons
+follow the panel's orientation, size and GTK theme, and shrink evenly when the
+panel runs out of room.
 
 %prep
 %autosetup
