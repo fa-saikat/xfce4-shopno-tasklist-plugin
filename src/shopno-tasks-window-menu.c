@@ -60,8 +60,10 @@ item_button_release (GtkWidget      *item,
   if (anchor == NULL)
     return GDK_EVENT_STOP;
 
+  /* Cancelling also emits "selection-done", which destroys the list;
+   * deactivating only hides it */
   g_object_ref (window);
-  gtk_menu_shell_deactivate (GTK_MENU_SHELL (menu));
+  gtk_menu_shell_cancel (GTK_MENU_SHELL (menu));
   shopno_tasks_popup_window_menu (anchor, window, (GdkEvent *) event);
   g_object_unref (window);
 

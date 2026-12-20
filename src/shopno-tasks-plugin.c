@@ -228,7 +228,12 @@ shopno_tasks_plugin_configure_plugin (XfcePanelPlugin *plugin)
                                     ((ShopnoTasksPlugin *) plugin)->settings);
 
   xfce_panel_plugin_block_menu (plugin);
-  g_signal_connect_swapped (dialog, "destroy", G_CALLBACK (xfce_panel_plugin_unblock_menu), plugin);
+  g_signal_connect_object (dialog, "destroy", G_CALLBACK (xfce_panel_plugin_unblock_menu),
+                           plugin, G_CONNECT_SWAPPED);
+
+  /* The plugin can be removed while its properties are open */
+  g_signal_connect_object (plugin, "destroy", G_CALLBACK (gtk_widget_destroy),
+                           dialog, G_CONNECT_SWAPPED);
   gtk_widget_show (dialog);
 }
 
