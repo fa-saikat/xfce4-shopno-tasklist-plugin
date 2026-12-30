@@ -18,6 +18,8 @@
 #include <gtk/gtk.h>
 #include <libxfce4windowing/libxfce4windowing.h>
 
+#include "shopno-tasks-list.h"
+
 G_BEGIN_DECLS
 
 #define SHOPNO_TYPE_TASKS_ITEM (shopno_tasks_item_get_type ())
@@ -51,6 +53,14 @@ void shopno_tasks_item_set_state           (ShopnoTasksItem *item,
                                             gboolean         active,
                                             gboolean         minimized,
                                             gboolean         urgent);
+
+/* A bar on the side facing EDGE, filled from 0 to 1, or none below 0 */
+void shopno_tasks_item_set_progress        (ShopnoTasksItem *item,
+                                            gdouble          progress);
+
+/* The screen edge the panel sits on */
+void shopno_tasks_item_set_edge            (ShopnoTasksItem *item,
+                                            ShopnoTasksEdge  edge);
 
 void shopno_tasks_item_set_show_title      (ShopnoTasksItem *item,
                                             gboolean         show_title);

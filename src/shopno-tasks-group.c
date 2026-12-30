@@ -83,7 +83,17 @@ shopno_tasks_group_update_state (ShopnoTasksGroup *self)
       urgent = urgent || xfw_window_is_urgent (window);
     }
 
+  urgent = urgent || shopno_tasks_app_is_urgent (self->app);
   shopno_tasks_item_set_state (SHOPNO_TASKS_ITEM (self), active, minimized, urgent);
+}
+
+
+
+static void
+shopno_tasks_group_launcher_changed (ShopnoTasksGroup *self)
+{
+  shopno_tasks_group_update_state (self);
+  shopno_tasks_item_set_progress (SHOPNO_TASKS_ITEM (self), shopno_tasks_app_get_progress (self->app));
 }
 
 
@@ -325,7 +335,10 @@ shopno_tasks_group_scroll_event (GtkWidget      *widget,
 static void
 shopno_tasks_group_dispose (GObject *object)
 {
-  shopno_tasks_group_clear_windows (SHOPNO_TASKS_GROUP (object));
+  ShopnoTasksGroup *self = SHOPNO_TASKS_GROUP (object);
+
+  shopno_tasks_group_clear_windows (self);
+  g_signal_handlers_disconnect_by_data (self->app, self);
 
   G_OBJECT_CLASS (shopno_tasks_group_parent_class)->dispose (object);
 }
@@ -387,6 +400,10 @@ shopno_tasks_group_new (ShopnoTasksApp *app)
   self = g_object_new (SHOPNO_TYPE_TASKS_GROUP, NULL);
   self->app = g_object_ref (app);
   shopno_tasks_item_set_title (SHOPNO_TASKS_ITEM (self), shopno_tasks_app_get_name (app));
+
+  g_signal_connect_swapped (app, "launcher-changed",
+                            G_CALLBACK (shopno_tasks_group_launcher_changed), self);
+  shopno_tasks_group_launcher_changed (self);
 
   return GTK_WIDGET (self);
 }

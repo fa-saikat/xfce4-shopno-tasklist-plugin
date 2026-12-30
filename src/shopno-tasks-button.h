@@ -41,6 +41,9 @@ ShopnoTasksApp *
            shopno_tasks_button_get_app      (ShopnoTasksButton *button);
 void       shopno_tasks_button_update_app   (ShopnoTasksButton *button);
 
+/* Whether the window, or its application as a whole, asks for attention */
+gboolean   shopno_tasks_button_is_urgent    (ShopnoTasksButton *button);
+
 /* The window's title and icon, with something to show for a window that has
  * none */
 const gchar *

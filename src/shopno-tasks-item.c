@@ -20,6 +20,12 @@
  * short with an ellipsis */
 #define TITLE_CHARS 20
 
+/* The progress bar: its thickness, its distance from the screen edge, which
+ * leaves room for the active-window mark, and from the button's ends */
+#define PROGRESS_THICKNESS 3
+#define PROGRESS_OFFSET 5
+#define PROGRESS_INSET 4
+
 typedef struct
 {
   GtkWidget *box;
@@ -34,6 +40,10 @@ typedef struct
 
   /* The width the button needs to show at least the icon and "…" */
   gint       title_min_width;
+
+  /* Below 0 for none */
+  gdouble          progress;
+  ShopnoTasksEdge  edge;
 }
 ShopnoTasksItemPrivate;
 
@@ -94,6 +104,119 @@ shopno_tasks_item_size_allocate (GtkWidget     *widget,
     gtk_widget_set_child_visible (priv->title, allocation->width >= priv->title_min_width);
 
   GTK_WIDGET_CLASS (shopno_tasks_item_parent_class)->size_allocate (widget, allocation);
+}
+
+
+
+/* A bar with round ends */
+static void
+shopno_tasks_item_fill_bar (cairo_t       *cr,
+                            gdouble        x,
+                            gdouble        y,
+                            gdouble        width,
+                            gdouble        height,
+                            const GdkRGBA *color)
+{
+  gdouble radius = MIN (width, height) / 2.0;
+
+  cairo_new_sub_path (cr);
+  cairo_arc (cr, x + width - radius, y + radius, radius, -G_PI / 2, 0);
+  cairo_arc (cr, x + width - radius, y + height - radius, radius, 0, G_PI / 2);
+  cairo_arc (cr, x + radius, y + height - radius, radius, G_PI / 2, G_PI);
+  cairo_arc (cr, x + radius, y + radius, radius, G_PI, 3 * G_PI / 2);
+  cairo_close_path (cr);
+  gdk_cairo_set_source_rgba (cr, color);
+  cairo_fill (cr);
+}
+
+
+
+/* The theme's accent colour on a faint track, along the side of the button
+ * that faces the screen edge. Across a vertical panel it fills from the
+ * bottom up, along a horizontal one in the reading direction. */
+static void
+shopno_tasks_item_draw_progress (ShopnoTasksItem *self,
+                                 cairo_t         *cr)
+{
+  ShopnoTasksItemPrivate *priv = shopno_tasks_item_get_instance_private (self);
+  GtkWidget              *widget = GTK_WIDGET (self);
+  GtkStyleContext        *context = gtk_widget_get_style_context (widget);
+  gint                    width = gtk_widget_get_allocated_width (widget);
+  gint                    height = gtk_widget_get_allocated_height (widget);
+  gboolean                vertical = priv->edge == SHOPNO_TASKS_EDGE_LEFT || priv->edge == SHOPNO_TASKS_EDGE_RIGHT;
+  gdouble                 x, y, length, done;
+  GdkRGBA                 track, accent;
+
+  length = (vertical ? height : width) - 2 * PROGRESS_INSET;
+  if (length < 2 * PROGRESS_THICKNESS)
+    return;
+
+  switch (priv->edge)
+    {
+    case SHOPNO_TASKS_EDGE_TOP:
+      x = PROGRESS_INSET;
+      y = PROGRESS_OFFSET;
+      break;
+
+    case SHOPNO_TASKS_EDGE_LEFT:
+      x = PROGRESS_OFFSET;
+      y = PROGRESS_INSET;
+      break;
+
+    case SHOPNO_TASKS_EDGE_RIGHT:
+      x = width - PROGRESS_OFFSET - PROGRESS_THICKNESS;
+      y = PROGRESS_INSET;
+      break;
+
+    case SHOPNO_TASKS_EDGE_BOTTOM:
+    default:
+      x = PROGRESS_INSET;
+      y = height - PROGRESS_OFFSET - PROGRESS_THICKNESS;
+      break;
+    }
+
+  /* Theme colours only */
+  gtk_style_context_get_color (context, gtk_style_context_get_state (context), &track);
+  track.alpha *= 0.25;
+  if (!gtk_style_context_lookup_color (context, "theme_selected_bg_color", &accent))
+    {
+      accent = track;
+      accent.alpha = 1.0;
+    }
+
+  if (vertical)
+    shopno_tasks_item_fill_bar (cr, x, y, PROGRESS_THICKNESS, length, &track);
+  else
+    shopno_tasks_item_fill_bar (cr, x, y, length, PROGRESS_THICKNESS, &track);
+
+  if (priv->progress <= 0.0)
+    return;
+
+  /* Never shorter than its round ends */
+  done = MAX (length * priv->progress, PROGRESS_THICKNESS);
+
+  if (vertical)
+    shopno_tasks_item_fill_bar (cr, x, y + length - done, PROGRESS_THICKNESS, done, &accent);
+  else if (gtk_widget_get_direction (widget) == GTK_TEXT_DIR_RTL)
+    shopno_tasks_item_fill_bar (cr, x + length - done, y, done, PROGRESS_THICKNESS, &accent);
+  else
+    shopno_tasks_item_fill_bar (cr, x, y, done, PROGRESS_THICKNESS, &accent);
+}
+
+
+
+static gboolean
+shopno_tasks_item_draw (GtkWidget *widget,
+                        cairo_t   *cr)
+{
+  ShopnoTasksItemPrivate *priv = shopno_tasks_item_get_instance_private (SHOPNO_TASKS_ITEM (widget));
+
+  GTK_WIDGET_CLASS (shopno_tasks_item_parent_class)->draw (widget, cr);
+
+  if (priv->progress >= 0.0)
+    shopno_tasks_item_draw_progress (SHOPNO_TASKS_ITEM (widget), cr);
+
+  return GDK_EVENT_PROPAGATE;
 }
 
 
@@ -181,6 +304,7 @@ shopno_tasks_item_class_init (ShopnoTasksItemClass *klass)
   widget_class->button_press_event = shopno_tasks_item_button_press_event;
   widget_class->button_release_event = shopno_tasks_item_button_release_event;
   widget_class->size_allocate = shopno_tasks_item_size_allocate;
+  widget_class->draw = shopno_tasks_item_draw;
   widget_class->get_preferred_width = shopno_tasks_item_get_preferred_width;
   widget_class->get_preferred_height = shopno_tasks_item_get_preferred_height;
 
@@ -206,6 +330,8 @@ shopno_tasks_item_init (ShopnoTasksItem *self)
   gtk_style_context_add_class (gtk_widget_get_style_context (widget), "shopno-tasks-button");
 
   priv->show_title = TRUE;
+  priv->progress = -1.0;
+  priv->edge = SHOPNO_TASKS_EDGE_BOTTOM;
 
   priv->box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
   gtk_container_add (GTK_CONTAINER (self), priv->box);
@@ -313,6 +439,42 @@ shopno_tasks_item_set_state (ShopnoTasksItem *item,
   gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (item), active);
   set_class (GTK_WIDGET (item), "minimized", minimized);
   set_class (GTK_WIDGET (item), "urgent", urgent);
+}
+
+
+
+void
+shopno_tasks_item_set_progress (ShopnoTasksItem *item,
+                                gdouble          progress)
+{
+  ShopnoTasksItemPrivate *priv = shopno_tasks_item_get_instance_private (item);
+
+  g_return_if_fail (SHOPNO_IS_TASKS_ITEM (item));
+
+  progress = progress < 0.0 ? -1.0 : MIN (progress, 1.0);
+  if (progress == priv->progress)
+    return;
+
+  priv->progress = progress;
+  gtk_widget_queue_draw (GTK_WIDGET (item));
+}
+
+
+
+void
+shopno_tasks_item_set_edge (ShopnoTasksItem *item,
+                            ShopnoTasksEdge  edge)
+{
+  ShopnoTasksItemPrivate *priv = shopno_tasks_item_get_instance_private (item);
+
+  g_return_if_fail (SHOPNO_IS_TASKS_ITEM (item));
+
+  if (edge == priv->edge)
+    return;
+
+  priv->edge = edge;
+  if (priv->progress >= 0.0)
+    gtk_widget_queue_draw (GTK_WIDGET (item));
 }
 
 

@@ -30,9 +30,11 @@ G_DECLARE_FINAL_TYPE (ShopnoTasksOverflow, shopno_tasks_overflow, SHOPNO, TASKS_
 GtkWidget *shopno_tasks_overflow_new         (void);
 
 /* The windows to list, in order: an array of XfwWindow. The button keeps
- * its own references. */
+ * its own references. URGENT lights it up, when one of them, or its
+ * application, asks for attention. */
 void       shopno_tasks_overflow_set_windows (ShopnoTasksOverflow *overflow,
-                                              GPtrArray           *windows);
+                                              GPtrArray           *windows,
+                                              gboolean             urgent);
 
 /* The chevron points away from the panel's edge */
 void       shopno_tasks_overflow_set_edge    (ShopnoTasksOverflow *overflow,

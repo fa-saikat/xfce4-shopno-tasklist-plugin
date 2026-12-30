@@ -16,8 +16,8 @@ window, like Xfce's own **Window Buttons**, with a cleaner look.
 <a href="#limitations">Limitations</a>
 
 > [!NOTE]
-> Shopno Tasks is still young. The basics are in place; progress on buttons,
-> drag to reorder and more are on the way. Please
+> Shopno Tasks is still young. The basics are in place; drag to reorder and
+> more are on the way. Please
 > [report problems](https://github.com/fa-saikat/xfce4-shopno-tasklist-plugin/issues/new/choose).
 
 ## Why this exists
@@ -52,6 +52,12 @@ scroll over it to go through them.
 Right-click it to open a new window, to minimize, restore or close them all,
 or for the menu of each window. Web applications from Chromium-based browsers
 get a group of their own.
+
+**Progress.** Applications that report their progress, such as Firefox,
+Thunderbird, Transmission and many file managers, show it as a thin bar on
+their buttons, on the side facing the screen edge. An application that asks
+for attention this way is highlighted like a window that does. This uses
+the `com.canonical.Unity.LauncherEntry` D-Bus API that docks also read.
 
 **Two styles.** Icons only, or icons and titles. Titled buttons all have the
 same width, so they do not jump about as titles change.

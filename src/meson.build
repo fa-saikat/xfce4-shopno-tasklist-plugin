@@ -33,6 +33,7 @@ shopno_tasks_core = static_library(
     'shopno-tasks-dialog.c',
     'shopno-tasks-group.c',
     'shopno-tasks-item.c',
+    'shopno-tasks-launcher.c',
     'shopno-tasks-list.c',
     'shopno-tasks-overflow.c',
     'shopno-tasks-preview.c',

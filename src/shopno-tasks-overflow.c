@@ -183,10 +183,10 @@ shopno_tasks_overflow_lists (ShopnoTasksOverflow *self,
 
 void
 shopno_tasks_overflow_set_windows (ShopnoTasksOverflow *overflow,
-                                   GPtrArray           *windows)
+                                   GPtrArray           *windows,
+                                   gboolean             urgent)
 {
   GtkStyleContext *context;
-  gboolean         urgent = FALSE;
   gchar           *tooltip;
   guint            i;
 
@@ -194,9 +194,6 @@ shopno_tasks_overflow_set_windows (ShopnoTasksOverflow *overflow,
 
   /* A hidden window that asks for attention still gets seen. That can
    * change while the list of windows stays the same. */
-  for (i = 0; i < windows->len && !urgent; i++)
-    urgent = xfw_window_is_urgent (g_ptr_array_index (windows, i));
-
   context = gtk_widget_get_style_context (GTK_WIDGET (overflow));
   if (urgent)
     gtk_style_context_add_class (context, "urgent");

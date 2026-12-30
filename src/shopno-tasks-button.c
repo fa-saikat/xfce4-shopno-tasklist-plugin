@@ -98,7 +98,35 @@ shopno_tasks_button_update_state (ShopnoTasksButton *self)
   shopno_tasks_item_set_state (SHOPNO_TASKS_ITEM (self),
                                (state & XFW_WINDOW_STATE_ACTIVE) != 0 && !minimized,
                                minimized,
-                               (state & XFW_WINDOW_STATE_URGENT) != 0);
+                               shopno_tasks_button_is_urgent (self));
+}
+
+
+
+/* What the application says about itself goes on each of its buttons */
+static void
+shopno_tasks_button_launcher_changed (ShopnoTasksButton *self)
+{
+  shopno_tasks_button_update_state (self);
+  shopno_tasks_item_set_progress (SHOPNO_TASKS_ITEM (self), shopno_tasks_app_get_progress (self->app));
+}
+
+
+
+static void
+shopno_tasks_button_set_app (ShopnoTasksButton *self,
+                             ShopnoTasksApp    *app)
+{
+  if (self->app != NULL)
+    {
+      g_signal_handlers_disconnect_by_data (self->app, self);
+      g_object_unref (self->app);
+    }
+
+  self->app = app;
+  g_signal_connect_swapped (app, "launcher-changed",
+                            G_CALLBACK (shopno_tasks_button_launcher_changed), self);
+  shopno_tasks_button_launcher_changed (self);
 }
 
 
@@ -279,7 +307,11 @@ shopno_tasks_button_dispose (GObject *object)
       g_signal_handlers_disconnect_by_data (self->window, self);
       g_clear_object (&self->window);
     }
-  g_clear_object (&self->app);
+  if (self->app != NULL)
+    {
+      g_signal_handlers_disconnect_by_data (self->app, self);
+      g_clear_object (&self->app);
+    }
   g_clear_object (&self->capture);
 
   G_OBJECT_CLASS (shopno_tasks_button_parent_class)->dispose (object);
@@ -321,7 +353,6 @@ shopno_tasks_button_new (XfwWindow *window)
 
   self = g_object_new (SHOPNO_TYPE_TASKS_BUTTON, NULL);
   self->window = g_object_ref (window);
-  self->app = shopno_tasks_app_get (window);
   self->capture = shopno_tasks_capture_get (window);
 
   g_signal_connect_swapped (window, "name-changed",
@@ -332,7 +363,7 @@ shopno_tasks_button_new (XfwWindow *window)
                     G_CALLBACK (shopno_tasks_button_state_changed), self);
 
   shopno_tasks_button_update_name (self);
-  shopno_tasks_button_update_state (self);
+  shopno_tasks_button_set_app (self, shopno_tasks_app_get (window));
 
   return GTK_WIDGET (self);
 }
@@ -374,6 +405,16 @@ shopno_tasks_button_update_app (ShopnoTasksButton *button)
 {
   g_return_if_fail (SHOPNO_IS_TASKS_BUTTON (button));
 
-  g_object_unref (button->app);
-  button->app = shopno_tasks_app_get (button->window);
+  shopno_tasks_button_set_app (button, shopno_tasks_app_get (button->window));
+}
+
+
+
+gboolean
+shopno_tasks_button_is_urgent (ShopnoTasksButton *button)
+{
+  g_return_val_if_fail (SHOPNO_IS_TASKS_BUTTON (button), FALSE);
+
+  return xfw_window_is_urgent (button->window)
+         || (button->app != NULL && shopno_tasks_app_is_urgent (button->app));
 }

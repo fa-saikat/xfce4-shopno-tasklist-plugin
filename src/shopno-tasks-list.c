@@ -18,6 +18,7 @@
 
 #include "shopno-tasks-button.h"
 #include "shopno-tasks-group.h"
+#include "shopno-tasks-launcher.h"
 #include "shopno-tasks-list.h"
 #include "shopno-tasks-overflow.h"
 #include "shopno-tasks-preview.h"
@@ -287,6 +288,7 @@ static void
 shopno_tasks_list_setup_item (ShopnoTasksList *self,
                               ShopnoTasksItem *item)
 {
+  shopno_tasks_item_set_edge (item, self->edge);
   shopno_tasks_item_set_show_title (item, self->show_titles);
   shopno_tasks_item_set_size (item, self->button_size, self->button_icon_size);
 }
@@ -417,6 +419,16 @@ shopno_tasks_list_window_state_changed (XfwWindow       *window,
 
   /* The overflow button shows when a hidden window asks for attention */
   if ((changed_mask & XFW_WINDOW_STATE_URGENT) != 0 && self->overflowing)
+    gtk_widget_queue_allocate (GTK_WIDGET (self));
+}
+
+
+
+/* Or when its application does */
+static void
+shopno_tasks_list_launcher_changed (ShopnoTasksList *self)
+{
+  if (self->overflowing)
     gtk_widget_queue_allocate (GTK_WIDGET (self));
 }
 
@@ -827,6 +839,7 @@ shopno_tasks_list_size_allocate (GtkWidget     *widget,
   GHashTable      *places;
   GHashTableIter   iter;
   GPtrArray       *items, *hidden;
+  gboolean         hidden_urgent;
   GtkWidget       *item;
   GList           *li;
   gpointer         group, place;
@@ -909,6 +922,7 @@ shopno_tasks_list_size_allocate (GtkWidget     *widget,
     }
 
   hidden = g_ptr_array_new ();
+  hidden_urgent = FALSE;
   for (li = self->children; li != NULL; li = li->next)
     {
       item = li->data;
@@ -929,10 +943,13 @@ shopno_tasks_list_size_allocate (GtkWidget     *widget,
         place = g_hash_table_lookup (places, group);
       shopno_tasks_list_place (item, place != NULL ? place : &overflow_cell, FALSE);
       if (place == NULL)
-        g_ptr_array_add (hidden, shopno_tasks_button_get_window (SHOPNO_TASKS_BUTTON (item)));
+        {
+          g_ptr_array_add (hidden, shopno_tasks_button_get_window (SHOPNO_TASKS_BUTTON (item)));
+          hidden_urgent = hidden_urgent || shopno_tasks_button_is_urgent (SHOPNO_TASKS_BUTTON (item));
+        }
     }
 
-  shopno_tasks_overflow_set_windows (SHOPNO_TASKS_OVERFLOW (self->overflow), hidden);
+  shopno_tasks_overflow_set_windows (SHOPNO_TASKS_OVERFLOW (self->overflow), hidden, hidden_urgent);
 
   g_ptr_array_unref (hidden);
   g_hash_table_destroy (places);
@@ -1165,6 +1182,8 @@ shopno_tasks_list_new (ShopnoTasksSettings *settings)
   self->app_monitor = g_app_info_monitor_get ();
   g_signal_connect_swapped (self->app_monitor, "changed",
                             G_CALLBACK (shopno_tasks_list_apps_changed), self);
+  g_signal_connect_object (shopno_tasks_launcher_get_default (), "changed",
+                           G_CALLBACK (shopno_tasks_list_launcher_changed), self, G_CONNECT_SWAPPED);
 
   self->screen = xfw_screen_get_default ();
   g_signal_connect (self->screen, "window-opened",
@@ -1217,6 +1236,9 @@ shopno_tasks_list_set_edge (ShopnoTasksList *list,
 {
   static const gchar *classes[] = { "edge-bottom", "edge-top", "edge-left", "edge-right" };
   GtkStyleContext    *context;
+  GHashTableIter      iter;
+  gpointer            group;
+  GList              *li;
 
   g_return_if_fail (SHOPNO_IS_TASKS_LIST (list));
 
@@ -1230,4 +1252,11 @@ shopno_tasks_list_set_edge (ShopnoTasksList *list,
 
   shopno_tasks_overflow_set_edge (SHOPNO_TASKS_OVERFLOW (list->overflow), edge);
   shopno_tasks_preview_set_edge (SHOPNO_TASKS_PREVIEW (list->preview), edge);
+
+  /* For the progress bars */
+  for (li = list->children; li != NULL; li = li->next)
+    shopno_tasks_item_set_edge (li->data, edge);
+  g_hash_table_iter_init (&iter, list->groups);
+  while (g_hash_table_iter_next (&iter, NULL, &group))
+    shopno_tasks_item_set_edge (group, edge);
 }

@@ -24,7 +24,10 @@ G_BEGIN_DECLS
 G_DECLARE_FINAL_TYPE (ShopnoTasksApp, shopno_tasks_app, SHOPNO, TASKS_APP, GObject)
 
 /* The application WINDOW belongs to, as a new reference. Windows of the same
- * application get the same object. */
+ * application get the same object.
+ *
+ * Signals: "launcher-changed", when the application's progress or urgency,
+ * as it reports them over D-Bus, changed. */
 ShopnoTasksApp *shopno_tasks_app_get        (XfwWindow      *window);
 
 /* Forgets the installed applications, after some were added or removed.
@@ -39,6 +42,13 @@ GIcon          *shopno_tasks_app_get_icon   (ShopnoTasksApp *app);
 
 /* Whether the application has a desktop file, and so can be started */
 gboolean        shopno_tasks_app_can_launch (ShopnoTasksApp *app);
+
+/* How far along the application says a long job is, from 0 to 1, or -1 when
+ * it shows none */
+gdouble         shopno_tasks_app_get_progress (ShopnoTasksApp *app);
+
+/* Whether the application itself asks for attention, as a whole */
+gboolean        shopno_tasks_app_is_urgent  (ShopnoTasksApp *app);
 
 /* Opens a new window of the application, or starts it once more when it has
  * no way to ask for one */

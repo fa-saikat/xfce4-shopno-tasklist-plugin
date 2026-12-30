@@ -25,6 +25,7 @@
 #include <libxfce4windowing/xfw-x11.h>
 
 #include "shopno-tasks-app.h"
+#include "shopno-tasks-launcher.h"
 
 struct _ShopnoTasksApp
 {
@@ -57,6 +58,14 @@ static AppIndex   *app_index = NULL;
 
 /* Key → ShopnoTasksApp, not owned */
 static GHashTable *apps = NULL;
+
+enum
+{
+  LAUNCHER_CHANGED,
+  N_SIGNALS
+};
+
+static guint signals[N_SIGNALS];
 
 G_DEFINE_FINAL_TYPE (ShopnoTasksApp, shopno_tasks_app, G_TYPE_OBJECT)
 
@@ -324,6 +333,14 @@ get_lower (const gchar *text)
 
 
 
+static void
+shopno_tasks_app_launcher_changed (ShopnoTasksApp *self)
+{
+  g_signal_emit (self, signals[LAUNCHER_CHANGED], 0);
+}
+
+
+
 ShopnoTasksApp *
 shopno_tasks_app_get (XfwWindow *window)
 {
@@ -408,6 +425,16 @@ shopno_tasks_app_get (XfwWindow *window)
   app->info = info != NULL ? g_object_ref (info) : NULL;
   g_hash_table_insert (apps, app->key, app);
 
+  /* Applications name themselves by their desktop file */
+  if (info != NULL)
+    {
+      gchar *detailed = g_strconcat ("changed::", g_app_info_get_id (G_APP_INFO (info)), NULL);
+
+      g_signal_connect_object (shopno_tasks_launcher_get_default (), detailed,
+                               G_CALLBACK (shopno_tasks_app_launcher_changed), app, G_CONNECT_SWAPPED);
+      g_free (detailed);
+    }
+
   g_debug ("\"%s\" belongs to %s", xfw_window_get_name (window), app->key);
 
   return app;
@@ -440,6 +467,9 @@ static void
 shopno_tasks_app_class_init (ShopnoTasksAppClass *klass)
 {
   G_OBJECT_CLASS (klass)->finalize = shopno_tasks_app_finalize;
+
+  signals[LAUNCHER_CHANGED] = g_signal_new ("launcher-changed", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST,
+                                            0, NULL, NULL, NULL, G_TYPE_NONE, 0);
 }
 
 
@@ -477,6 +507,34 @@ shopno_tasks_app_can_launch (ShopnoTasksApp *app)
   g_return_val_if_fail (SHOPNO_IS_TASKS_APP (app), FALSE);
 
   return app->info != NULL;
+}
+
+
+
+gdouble
+shopno_tasks_app_get_progress (ShopnoTasksApp *app)
+{
+  g_return_val_if_fail (SHOPNO_IS_TASKS_APP (app), -1.0);
+
+  if (app->info == NULL)
+    return -1.0;
+
+  return shopno_tasks_launcher_get_progress (shopno_tasks_launcher_get_default (),
+                                             g_app_info_get_id (G_APP_INFO (app->info)));
+}
+
+
+
+gboolean
+shopno_tasks_app_is_urgent (ShopnoTasksApp *app)
+{
+  g_return_val_if_fail (SHOPNO_IS_TASKS_APP (app), FALSE);
+
+  if (app->info == NULL)
+    return FALSE;
+
+  return shopno_tasks_launcher_is_urgent (shopno_tasks_launcher_get_default (),
+                                          g_app_info_get_id (G_APP_INFO (app->info)));
 }
 
 
